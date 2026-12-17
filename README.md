@@ -14,6 +14,16 @@
 make web
 ```
 
+如果 macOS 自带的 Python 版本低于 3.11，可以使用 Homebrew 安装 Python 3.12 后运行以下命令。已创建的虚拟环境不会随 `PYTHON` 参数自动切换版本。如果之前安装失败且旧环境版本不足，请先用 `python3.12 -m venv --clear .venv` 重新创建项目的虚拟环境。它会清除该环境中原有的依赖。
+
+```sh
+brew install python@3.12
+make setup PYTHON=python3.12
+make web
+```
+
+安装脚本会检查 Python 版本，并确保虚拟环境内的 pip 至少为 23，再安装基于 pyproject.toml 的 editable 包。旧环境中出现 setup.py 或 setup.cfg 找不到的错误时，可更新代码并重试 `make setup`，无需添加 setup.py。
+
 打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。本机暗房的单图上限为 192 MiB 和 1200 万像素。
 
 ## 自动识别天体

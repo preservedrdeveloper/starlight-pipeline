@@ -4,6 +4,7 @@ VENV ?= .venv
 PY := $(VENV)/bin/python
 RUFF := $(VENV)/bin/ruff
 SRC := src tests examples
+CHECK_PYTHON := import sys; sys.version_info >= (3, 11) or sys.exit("Starleaf requires Python 3.11+. Install a newer Python and recreate the virtual environment.")
 
 .DEFAULT_GOAL := help
 .PHONY: help setup format lint test test-ui demo benchmark build check web drive-auth clean
@@ -11,9 +12,12 @@ help:
 	@echo "make setup | lint | format | test | test-ui | demo | benchmark | build | check | drive-auth | web [PORT=8765] | clean"
 
 $(PY):
+	$(PYTHON) -c '$(CHECK_PYTHON)'
 	$(PYTHON) -m venv $(VENV)
 
-$(VENV)/.ready: pyproject.toml $(PY)
+$(VENV)/.ready: Makefile pyproject.toml $(PY)
+	$(PY) -c '$(CHECK_PYTHON)'
+	$(PY) -m pip install 'pip>=23'
 	$(PY) -m pip install -e '.[web,dev]'
 	@touch $@
 
