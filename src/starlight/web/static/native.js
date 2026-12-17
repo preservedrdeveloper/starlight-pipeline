@@ -1,8 +1,8 @@
 "use strict";
 // Only the loopback page calls this module. Retain the PNG itself for download.
 async function inspectLocal(file, args) {
-  if (file.size > 96 * 1024 * 1024)
-    throw Error("文件超过 96 MiB，请改用命令行");
+  if (file.size > 192 * 1024 * 1024)
+    throw Error("文件超过 192 MiB，请改用命令行");
   const response = await fetch("/inspect?" + new URLSearchParams(args), {
     method: "POST",
     body: file,

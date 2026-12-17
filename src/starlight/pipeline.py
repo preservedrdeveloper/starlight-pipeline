@@ -11,7 +11,15 @@ from .config import Settings, load_settings
 from .core import STAGES, Stage, StageResult, process
 from .image_io import read_frame
 
-__all__ = ["STAGES", "Stage", "StageResult", "process", "RenderJob", "prepare"]
+__all__ = [
+    "STAGES",
+    "Stage",
+    "StageResult",
+    "process",
+    "RenderJob",
+    "prepare",
+    "prepare_rgb",
+]
 
 BUILTIN_PRESETS = frozenset({"default", "auto", "m42"})
 M42_SIZE = (2160, 3840)
@@ -47,6 +55,26 @@ def prepare(
     max_pixels: int | None = None,
 ) -> RenderJob:
     """Only a trusted caller (CLI) may explicitly pass a Path for a custom preset."""
+    image, metadata = read_frame(source, max_pixels=max_pixels)
+    return prepare_rgb(image, metadata, preset=preset, view=view, overrides=overrides)
+
+
+def prepare_rgb(
+    image: np.ndarray,
+    metadata: dict,
+    *,
+    preset: str | Path = "default",
+    view: str = "full",
+    overrides: Mapping[str, float] | None = None,
+) -> RenderJob:
+    """Accept a linear MasterFrame directly without a FITS write/read cycle."""
+    if (
+        image.ndim != 3
+        or image.shape[0] != 3
+        or image.dtype != np.float32
+        or not np.isfinite(image).all()
+    ):
+        raise ValueError("Expected finite channel-first float32 RGB")
     if isinstance(preset, Path):
         settings = load_settings(preset)
         name = "custom"
@@ -56,7 +84,6 @@ def prepare(
     else:
         raise ValueError("Unknown preset")
 
-    image, metadata = read_frame(source, max_pixels=max_pixels)
     _, height, width = image.shape
     if name == "auto":
         target = str(metadata.get("OBJECT", "")).replace(" ", "").lower()

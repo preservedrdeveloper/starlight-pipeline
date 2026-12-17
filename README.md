@@ -4,7 +4,7 @@
 
 拾起来自过去的光。 *Collecting light from the past.*
 
-用 Python 处理 Seestar 已堆栈的三通道 16 位 FITS，输出无损 RGB16 PNG。所有图像计算都在本地进行，使用数值滤波和亮度曲线，不调用生成模型。第一套预设复现了猎户座大星云的处理流程。
+从 Seestar 单帧 FITS 开始堆叠，也可直接打开已有堆叠图，输出线性 Master FITS 或调色后的 RGB16 PNG。所有图像计算都在本地进行，使用数值滤波和亮度曲线，不调用生成模型。第一套预设复现了猎户座大星云的处理流程。
 
 ## 启动星空暗房
 
@@ -14,7 +14,66 @@
 make web
 ```
 
-打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。网页限制为 96 MiB 和 1200 万像素，超出时请用 CLI。
+打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。本机暗房的单图上限为 192 MiB 和 1200 万像素。
+
+## 第一次堆叠
+
+1. 在 Seestar 开始观测前打开「保存单帧」。保留同一目标、构图、曝光和滤镜的单帧，并另存设备合成的 FITS 作对照。
+2. 运行 `make web`，在「单帧堆叠」多选或拖入亮场文件。取消勾选不想使用的帧。第一轮建议使用全部可用帧、逆方差加权和 4σ。计算期间可以查看阶段和进度。
+3. 查看参考帧、星点数、星点宽度 FWHM、噪声估计、配准 RMS 误差和权重。FWHM 和 RMS 的单位为像素。青色图越亮，覆盖越充分。金色图越亮，被剔除的样本越多。预览缩小时分别取区域内最小覆盖和最大剔除数。
+4. 下载 Master FITS 和 JSON 报告，再改参数做第二次实验。改变堆叠设置、勾选或重新选文件会清除当前堆叠结果。点击「进入暗房」可直接处理合成图。之后调色只需重跑渲染。关闭页面前保存需要的文件。
+5. 做对照时保持输入顺序、勾选、保留比例与后期设置一致。先选择等权平均并关闭异常剔除，再逐项启用加权或剔除。比较同一片空白天空的噪声、亮星周围的残差和边缘覆盖。单独比较设备合成图时还要确认两边实际采用的曝光数量与像素尺度。
+
+## 用 CLI 处理文件夹
+
+以下命令从同一个目录读取未压缩的 .fit、.fits、.fts 文件，按文件名排序，不递归。也可以按所需顺序提供多个文件路径。将输出放在输入目录之外。默认保护现有文件，--force 也不能覆盖输入。
+
+```sh
+make setup
+.venv/bin/starlight stack data/lights -o out/master.fits --report out/quality.json
+.venv/bin/starlight stack data/lights -o out/mean.fits --method mean --sigma 0 --keep 1 --tile 256
+.venv/bin/starlight out/master.fits out/photo.png --preset auto
+```
+
+## 堆叠的输入和输出
+
+- 本机网页每次接收 2 至 512 帧，含表单开销的整个请求上限为 12 GiB。Flask 在本机临时目录缓冲上传，一个请求打开多份文件。留足临时磁盘空间。大批量、内存紧张、文件句柄受限时直接使用 CLI。
+- 使用同一设备和采集设置的 16 位主图。每边至少 128 像素，每帧最多 1200 万像素。支持 RGB 三平面或带 RGGB、GRBG、GBRG、BGGR 标记的二维拜耳亮场。按存储行顺序解释 BAYERPAT，应用 XBAYROFF 和 YBAYROFF，双线性解码。缺失排列不猜测。需用真实单帧确认具体固件的排列与颜色。
+- EXPTIME 必填且以秒计。核对尺寸、通道、BZERO、BSCALE、目标、滤镜、曝光、增益、合并像素、设备及 CALSTAT 和 DARKCOR 标记。像素完全相同的副本会被拦下。缺少校准字段时无法判断设备做过哪些校准。此版按采集端已处理的数据使用，不额外做暗场、平场或偏置校准。
+- 线性 Master 主图为三通道 float32，保留输入信号量级。COVERAGE 和 REJECTED 扩展分别记录每个像素有效帧数和因异常被剔除的帧数。画面外样本不参与统计。STACKCNT 和 TOTALEXP 按成功纳入的整帧计算，边缘的实际覆盖可能更少。
+- 合成图仅带目标、滤镜、曝光和堆叠参数等必要字段。不会复制设备标识、观测位置和原始 WCS。报告里的 index 从 1 开始，按提交顺序编号，跳过网页中未勾选的帧，不写入路径。请保留原始观测文件和顺序。
+- 在本机使用 `POST /stack/<uuid>` 提交 multipart 表单的多个 frames，响应为 FITS。使用同一标识的 GET 查询阶段与最后一份报告。两者都要同源并带 X-Starlight 请求头，处理锁与暗房共用。下一个批次会替换上一份状态。服务使用单进程多线程，无持久任务队列。
+
+## 堆叠代码导览
+
+先读 `stacking/pipeline.py` 中的 stack。它接收一组路径或可寻址的本地文件，返回 MasterFrame。渲染可以直接使用内存里的数组。
+
+```python
+from pathlib import Path
+from starlight.stacking import StackOptions, stack, save_master
+from starlight.pipeline import prepare_rgb
+from starlight.image_io import write_png
+
+files = sorted(Path("data/lights").glob("*.fit"))
+master = stack(files, StackOptions(method="weighted", sigma=4, keep=1), progress=print)
+save_master(Path("out/master.fits"), master)
+job = prepare_rgb(master.image, master.metadata, preset="auto")
+write_png(Path("out/photo.png"), job.render())
+```
+
+| 源文件 | 负责的步骤 |
+| --- | --- |
+| stacking/models.py | StackOptions、逐帧统计、参考坐标系和 MasterFrame |
+| stacking/session.py | 检查文件头、检查重复像素、按窗口读取、Bayer 解码 |
+| stacking/quality.py | 复用 Photutils 星点检测，按局部二阶矩估算宽度、偏心率，按星点数、形状和噪声进行相对排名。keep 在 (0, 1] 内，向上取整且至少保留两张可用帧 |
+| stacking/registration.py | 最高分帧作参考。Astroalign 初配后，按互为最近邻的星点迭代拟合旋转和平移。至少 6 对星点且匹配数达到较小候选集的 20%，最终 RMS 小于 0.8 像素。跳过失败帧 |
+| stacking/integration.py | 按通道将各帧的背景中位数平移至参考值，逆映射采样，剔除异常并按每像素有效权重合成。时间维度的 RGB 分块上限 64 MiB，另需单帧分析、统计临时数组与合成图内存 |
+| stacking/export.py | 写入浮点 FITS 及两张计数图 |
+| stacking/cli.py、web/stacking.py、web/static/stack.js | 命令行、HTTP 接口与本机工作区 |
+
+mean 是等权平均，weighted 按亮度残差噪声估计的逆方差加权。剔除与加权独立。默认阈值 4σ，可选 2 至 10，CLI 传 0 或 Python 传 None 关闭。只在至少 5 帧有效的位置按时间轴进行中位数和 MAD 剔除，设置空间噪声下限来缓解小样本误剔除。任一通道异常时整个 RGB 样本退出。若所有候选都被剔除则回退到原有效样本。
+
+这套算法面向单次、同视场观测。背景归一化只校正加性偏移，没有做透光率标定。星点宽度是近似估计，排名分数只作同批相对比较。星点稀少、严重变形、中心饱和或云层遮挡时要复查结果。初配使用随机抽样，临界帧的匹配结果可能不同。未实现跨夜自动分组、Drizzle 或混合曝光 HDR。
 
 ## 第一次处理一张照片
 
@@ -51,6 +110,7 @@ make web
 | make lint | Ruff 检查和 JavaScript 语法检查 |
 | make test | Python 单元与集成测试，以及 Node.js 预览测试 |
 | make test-ui | 运行本机与静态页面的浏览器测试 |
+| make benchmark | 使用 12 张模拟 RGB 帧比较平均和加权剔除。附加 BENCH_ARGS=--full 使用 6 张 2160 × 3840 模拟 Bayer 帧。峰值内存为进程累计高水位 |
 | make build | 隔离构建 wheel、源码包并用 Twine 检查 |
 | make check | 执行静态检查、测试和构建 |
 | make clean | 清理构建产物，保留虚拟环境和照片 |
@@ -190,6 +250,6 @@ python examples/compare.py reference.png out/detail.png --tolerance 1
 
 ## 输入限制与隐私
 
-只接收主图为 RGB 三平面的 16 位 FITS。当前流程从已堆栈图开始，不做单帧配准、暗场标定或拜耳解码。大面积云气占满画面时，背景曲面可能扣掉部分真实信号，建议先检查全图再调整排除区域。处理八百万像素图像建议预留数 GB 可用内存。
+暗房直接读取 RGB 三平面的 16 位 FITS，本机还可读取按相同信号尺度保存的 32 位浮点合成图。静态网页仅预览 RGB16 堆叠图，不支持单帧堆叠。大面积云气占满画面时，背景曲面可能扣掉部分真实信号，建议先检查全图再调整排除区域。处理八百万像素图像建议预留数 GB 可用内存。
 
 FITS 头可能包含精确拍摄位置、设备编号和日期。请将数据放在默认忽略的 data 目录。导出的 PNG 不复制原始文件头。仓库中不包含观测文件或成片。

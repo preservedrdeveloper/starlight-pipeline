@@ -31,6 +31,7 @@ def describe(meta, width, height, preset, crop):
         width=crop[2],
         height=crop[3],
         preset=preset,
+        float32=bool(meta.get("float32")),
         object=str(meta.get("OBJECT") or "未命名目标").strip()[:80],
         frames=number("STACKCNT"),
         exposure=number("EXPTIME"),

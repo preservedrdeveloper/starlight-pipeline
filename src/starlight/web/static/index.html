@@ -12,6 +12,8 @@
     <script defer src="viewer.js"></script>
     <script defer src="native.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="stack.js"></script>
+    <link rel="stylesheet" href="stack.css" />
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
@@ -60,6 +62,108 @@
         </button>
       </div>
     </header>
+    <nav id="workspaces" class="wrap" aria-label="工作区" hidden>
+      <button id="developTab" aria-pressed="true">星图暗房</button>
+      <button id="stackTab" aria-pressed="false">单帧堆叠</button>
+    </nav>
+    <section class="wrap" id="stackPanel" hidden>
+      <section class="stackFiles">
+        <div class="bar">
+          <h2>观测序列</h2>
+          <span id="batchSize">尚未导入</span>
+          <button id="chooseFrames">选择单帧</button>
+          <input
+            type="file"
+            id="frames"
+            multiple
+            accept=".fit,.fits,.fts"
+            hidden
+          />
+        </div>
+        <button id="batchDrop">
+          <svg><use href="#upload" /></svg>
+          <strong>拖入同一次观测的 FITS 单帧</strong>
+          <small
+            >支持 RGB 或带 BAYERPAT 的 16 位亮场<br />请使用同一目标、滤镜和曝光时间</small
+          >
+        </button>
+        <div id="frameList" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <input
+                    type="checkbox"
+                    id="allFrames"
+                    checked
+                    aria-label="全选单帧"
+                  />
+                </th>
+                <th>文件</th>
+                <th>星点</th>
+                <th>FWHM</th>
+                <th>噪声 σ</th>
+                <th>配准 RMS</th>
+                <th>权重</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="frameRows"></tbody>
+          </table>
+        </div>
+        <div id="stackResult" hidden>
+          <h2 id="stackStats"></h2>
+          <p id="stackTiming"></p>
+          <div class="stackMaps">
+            <figure>
+              <img alt="有效帧数最小值分布" />
+              <figcaption>有效覆盖</figcaption>
+            </figure>
+            <figure>
+              <img alt="异常值剔除次数最大值分布" />
+              <figcaption>异常剔除</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <h2>
+          <svg><use href="#tune" /></svg>堆叠设置
+        </h2>
+        <label
+          >合成方式<select id="stackMethod">
+            <option value="weighted">逆方差加权</option>
+            <option value="mean">等权平均</option>
+          </select></label
+        >
+        <label
+          >保留质量排名<select id="stackKeep">
+            <option value="1">全部可用帧</option>
+            <option value=".8">前 80%</option>
+            <option value=".5">前 50%</option>
+          </select></label
+        >
+        <label
+          >异常值剔除<select id="stackSigma">
+            <option value="4">4 σ</option>
+            <option value="3">3 σ</option>
+            <option value="5">5 σ</option>
+            <option value="0">关闭</option>
+          </select></label
+        >
+        <p>每个位置至少 5 帧才执行剔除。按文件头核对校准标记，不额外扣暗场。</p>
+        <button id="runStack" disabled>开始堆叠</button>
+        <progress id="stackProgress" aria-label="处理进度" hidden></progress>
+        <p id="stackMessage" role="status">
+          选择 2 至 512 张，合计小于 12 GiB。仅在本机临时处理。
+        </p>
+        <div id="stackActions" hidden>
+          <button id="openMaster">进入暗房 →</button>
+          <button id="saveMaster">下载 Master FITS</button>
+          <button id="saveReport">导出质量报告 JSON</button>
+        </div>
+      </aside>
+    </section>
     <main class="wrap">
       <section class="workspace">
         <div class="bar">
@@ -142,7 +246,7 @@
         <input id="picker" type="file" accept=".fit,.fits,.fts" hidden />
         <button id="drop">
           <strong>点击选择或拖入 FITS</strong
-          ><small>RGB 16 位堆栈图 · 最大 96 MiB</small>
+          ><small id="fileHint">RGB 16 位堆栈图 · 最大 96 MiB</small>
         </button>
         <div id="error" role="alert" hidden></div>
         <div id="info" hidden>
@@ -186,11 +290,18 @@
     </main>
     <dialog id="guide">
       <button id="close" aria-label="关闭">×</button>
+      <div id="batchGuide" hidden>
+        <h2>从多张单帧开始</h2>
+        <p>
+          在「单帧堆叠」导入同一组亮场，勾选要参与分析的帧。配准会自动选参考帧。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
+          FITS 或进入暗房调色。
+        </p>
+      </div>
       <h2>从一张堆栈图开始</h2>
       <p>
-        选择 Seestar 导出的 RGB 16 位 .fit 或 .fits
-        文件。网页读取主图和目标、尺寸、帧数、曝光字段。单色拜耳帧、压缩 FITS
-        和手机截图暂不支持。
+        选择 Seestar 导出的 RGB 16 位堆叠图，本机还支持拾星导出的 32 位浮点 FITS
+        文件。网页读取主图和目标、尺寸、帧数、曝光字段。暗房直接打开时不支持拜耳单帧。压缩
+        FITS 和手机截图暂不支持。
       </p>
       <p>
         点击缩略图检查处理过程。原图、背景校正和降噪使用显示曲线，背景模型单独拉伸以显示渐变。若能看出星云形状，拟合可能误扣了真实信号。

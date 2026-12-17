@@ -47,6 +47,7 @@ function controls() {
   for (const key of ["config", "preset", "crop", "reset"])
     $(key).disabled = disabled;
   $("drop").disabled = native && loading;
+  $("stackTab").disabled = loading;
   $("save").disabled = $("quick").disabled =
     disabled || dirty || !views[4].ready || (native && !output);
   $("save").querySelector("span").textContent = native
@@ -78,7 +79,7 @@ function metadata(data) {
   $("filename").title = $("filename").textContent;
   const rows = [
     info.w + " × " + info.h,
-    info.sample ? "RGB 8 位" : "RGB 16 位",
+    info.sample ? "RGB 8 位" : info.float32 ? "RGB 32 位浮点" : "RGB 16 位",
   ];
   if (file) rows.push((file.size / 1048576).toFixed(1) + " MiB");
   if (info.frames) rows.push(info.frames + " 帧");
@@ -160,7 +161,7 @@ $("preset").onchange = () => {
 };
 $("crop").onchange = adjust;
 function load(input) {
-  if (native && loading) return;
+  if (native && (loading || stackWorkspace.busy)) return;
   clearTimeout(timer);
   worker?.terminate();
   revision++;
@@ -223,7 +224,9 @@ window.ondragleave = () => $("drop").classList.remove("over");
 window.ondrop = (e) => {
   e.preventDefault();
   window.ondragleave();
-  if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);
+  if (native && (!$("stackPanel").hidden || e.dataTransfer.files.length > 1)) {
+    stackWorkspace.importFiles(e.dataTransfer.files);
+  } else if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);
 };
 function download(blob, name) {
   if (!blob) {

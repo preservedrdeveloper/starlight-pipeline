@@ -1,6 +1,7 @@
 """Exercise both modes with a numerical fixture. No private images or network services."""
 
 import os
+import tempfile
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
@@ -11,6 +12,7 @@ import png
 from astropy.io import fits
 from flask import Flask
 from playwright.sync_api import expect, sync_playwright
+from stack_fixture import lights
 from test_pipeline import fixture
 from werkzeug.serving import make_server
 
@@ -44,7 +46,7 @@ class Studio(TestCase):
         )
         cls.addClassCleanup(cls.browser.close)
 
-    def exercise(self, site, native):
+    def open_workspace(self, site, native):
         server = make_server("127.0.0.1", 0, site)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -67,7 +69,41 @@ class Studio(TestCase):
         expect(page.locator('link[rel="icon"]')).to_have_attribute(
             "href", "shixing-icon.svg"
         )
+        return page, failures, requests
+
+    def test_stack_to_develop(self):
+        page, failures, requests = self.open_workspace(app, True)
+        page.locator("#stackTab").click()
+        with tempfile.TemporaryDirectory() as root:
+            files = lights(Path(root), 7, bayer=True)
+            page.locator("#frames").set_input_files(files)
+            expect(page.locator("#frameRows tr")).to_have_count(7)
+            page.locator("#frameRows input").first.uncheck()
+            page.locator("#runStack").click()
+            expect(page.locator("#stackStats")).to_contain_text("6 / 6", timeout=30000)
+            expect(page.locator("#stackActions")).to_be_visible()
+            for width in [1280, 360]:
+                page.set_viewport_size({"width": width, "height": 850})
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > innerWidth")
+                )
+            with page.expect_download() as event:
+                page.locator("#saveMaster").click()
+            self.assertEqual(fits.getheader(event.value.path())["STACKCNT"], 6)
+            page.locator("#openMaster").click()
+            expect(page.locator("#save")).to_be_enabled(timeout=20000)
+            expect(page.locator("#metadata")).to_contain_text("6 帧")
+            expect(page.locator("#metadata")).to_contain_text("32 位浮点")
+            page.locator("#stackTab").click()
+            page.locator("#stackMethod").select_option("mean")
+            expect(page.locator("#stackActions")).to_be_hidden()
+        self.assertFalse(failures)
+        self.assertEqual(sum(m == "POST" and "/stack/" in u for m, u in requests), 1)
+
+    def exercise(self, site, native):
+        page, failures, requests = self.open_workspace(site, native)
         if not native:
+            expect(page.locator("#stackTab")).to_be_hidden()
             expect(page.locator("#save")).to_be_enabled(timeout=45000)
         picker = page.locator("#picker")
 
@@ -120,12 +156,7 @@ class Studio(TestCase):
             )
         else:
             self.assertTrue(all(method == "GET" for method, _ in requests))
-        self.assertTrue(
-            all(
-                url.startswith(f"http://127.0.0.1:{server.server_port}/")
-                for _, url in requests
-            )
-        )
+        self.assertTrue(all(url.startswith(page.url) for _, url in requests))
         self.assertFalse(
             page.evaluate("document.documentElement.scrollWidth > innerWidth")
         )

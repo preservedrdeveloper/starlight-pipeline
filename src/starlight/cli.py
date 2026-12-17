@@ -1,4 +1,5 @@
 import argparse
+import sys
 from pathlib import Path
 
 from .image_io import read_rgb, write_png
@@ -9,7 +10,14 @@ __all__ = ["main", "process", "read_rgb", "write_png"]
 
 
 def main():
-    p = argparse.ArgumentParser(description="Render stacked RGB FITS to 16-bit PNG")
+    if sys.argv[1:2] == ["stack"]:
+        from .stacking.cli import main as stack_main
+
+        return stack_main(sys.argv[2:])
+    p = argparse.ArgumentParser(
+        description="Render stacked RGB FITS to 16-bit PNG",
+        epilog="Use starlight stack --help for single exposures.",
+    )
     p.add_argument("input", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument(

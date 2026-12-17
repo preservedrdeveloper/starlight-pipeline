@@ -11,9 +11,13 @@ from astropy.io import fits
 def read_frame(path, *, max_pixels=None):
     with fits.open(path, memmap=False) as hdus:
         hdu = hdus[0]
-        if hdu.header.get("BITPIX") != 16 or len(hdu.shape) != 3 or hdu.shape[0] != 3:
+        if (
+            hdu.header.get("BITPIX") not in (16, -32)
+            or len(hdu.shape) != 3
+            or hdu.shape[0] != 3
+        ):
             raise ValueError(
-                "Expected stacked 16-bit FITS with three RGB planes (3,H,W)"
+                "Expected stacked 16-bit or float32 FITS with three RGB planes (3,H,W)"
             )
         if min(hdu.shape[1:]) < 128:
             raise ValueError("Image too small for sky estimation")
@@ -23,6 +27,8 @@ def read_frame(path, *, max_pixels=None):
         meta = {
             k: hdu.header.get(k) for k in ("OBJECT", "EXPTIME", "TOTALEXP", "STACKCNT")
         }
+        if hdu.header["BITPIX"] == -32:
+            meta["float32"] = True
         image = hdu.data.astype(np.float32)
     if not np.isfinite(image).all():
         raise ValueError("Non-finite sample in RGB FITS")

@@ -68,15 +68,22 @@ def render_response(job):
     )
 
 
-@studio.post("/inspect", defaults={"inspect": True})
-@studio.post("/render", defaults={"inspect": False})
-def submit(inspect):
+@studio.before_app_request
+def guard():
+    if request.method != "POST" and request.blueprint != "batch":
+        return None
     origin = request.host_url.rstrip("/")
     if (
         request.headers.get("X-Starlight") != "1"
         or request.headers.get("Origin", origin) != origin
     ):
         return Response("只接受同源请求", 403)
+    return None
+
+
+@studio.post("/inspect", defaults={"inspect": True})
+@studio.post("/render", defaults={"inspect": False})
+def submit(inspect):
     if request.mimetype != "application/octet-stream":
         return Response("请选择 FITS 文件", 415)
     lock = current_app.extensions["render_lock"]

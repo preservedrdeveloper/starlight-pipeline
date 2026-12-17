@@ -7,6 +7,7 @@ from threading import Lock
 from flask import Flask
 
 from .routes import studio
+from .stacking import batch
 
 STATIC = Path(__file__).with_name("static")
 
@@ -14,11 +15,13 @@ STATIC = Path(__file__).with_name("static")
 def create_app() -> Flask:
     application = Flask(__name__, static_folder="static", static_url_path="")
     application.config.update(
-        MAX_CONTENT_LENGTH=96 * 1024**2,
+        MAX_CONTENT_LENGTH=192 * 1024**2,
+        MAX_BATCH_BYTES=12 * 1024**3,
         TRUSTED_HOSTS=["127.0.0.1", "localhost"],
     )
     application.extensions["render_lock"] = Lock()
     application.register_blueprint(studio)
+    application.register_blueprint(batch)
     return application
 
 
