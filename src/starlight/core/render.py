@@ -1,12 +1,31 @@
 """Compress the core and stretch faint wings independently, then combine the stars."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
 from .palette import COOL_CHROMA, palette_weight
 
 
-def render(rgb, diffuse, detail, cfg):
+@dataclass
+class RenderLayers:
+    """Palette-independent intermediates shared by full renders and proofs."""
+
+    rgb: np.ndarray
+    detail: np.ndarray
+    broad: np.ndarray
+    color_light: np.ndarray
+    stars: np.ndarray
+    core: np.ndarray
+    tone: np.ndarray
+    saturation: np.ndarray
+    star_luma: np.ndarray
+    star_tone: np.ndarray
+
+
+def prepare_layers(rgb, diffuse, detail, cfg):
+    """Compute native-scale tone, chroma and stellar layers once."""
     light = luminance(rgb)
     sky = luminance(diffuse)
     residual = light - luminance(detail)
@@ -81,8 +100,56 @@ def render(rgb, diffuse, detail, cfg):
     )
     star_luma = light - luminance(detail)
     star_tone = cfg.stars * 64 * np.arcsinh(stars / 22)
+    return RenderLayers(
+        rgb,
+        detail,
+        broad,
+        color_light,
+        stars,
+        core,
+        tone,
+        saturation,
+        star_luma,
+        star_tone,
+    )
+
+
+def compose(layers, cfg, crop=None, stride=1):
+    """Render the final pixels; proofs sample the SAME full-resolution layers.
+
+    Coordinates refer to the original sensor, even in a cropped/sampled proof.
+    """
+    _, height, width = layers.rgb.shape
+    x, y, w, h = crop or (0, 0, width, height)
+    region = (slice(y, y + h, stride), slice(x, x + w, stride))
+    rgb, detail, broad = (
+        plane[(slice(None), *region)]
+        for plane in (layers.rgb, layers.detail, layers.broad)
+    )
+    color_light, stars, core, tone, saturation, star_luma, star_tone = (
+        plane[region]
+        for plane in (
+            layers.color_light,
+            layers.stars,
+            layers.core,
+            layers.tone,
+            layers.saturation,
+            layers.star_luma,
+            layers.star_tone,
+        )
+    )
     palette = (
-        palette_weight(broad, color_light, stars, cfg) if cfg.palette_strength else None
+        palette_weight(
+            broad,
+            color_light,
+            stars,
+            cfg,
+            sensor=(height, width),
+            origin=(x, y),
+            stride=stride,
+        )
+        if cfg.palette_strength
+        else None
     )
     out = np.empty(rgb.shape, dtype=np.uint16)
     for j, plane in enumerate(rgb):
@@ -101,3 +168,7 @@ def render(rgb, diffuse, detail, cfg):
         combined = cloud + (255 - cloud) * peak / 255 * (1 - core)
         out[j] = np.clip(combined, 0, 255) * 257 + 0.5
     return out
+
+
+def render(rgb, diffuse, detail, cfg):
+    return compose(prepare_layers(rgb, diffuse, detail, cfg), cfg)

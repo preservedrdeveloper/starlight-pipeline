@@ -8,16 +8,27 @@ from .filters import ease
 COOL_CHROMA = (-0.50, -0.10, 0.95)
 
 
-def palette_weight(broad, light, stars, cfg):
+def palette_weight(broad, light, stars, cfg, *, sensor=None, origin=(0, 0), stride=1):
     """Feather a region of existing red diffuse signal, protecting bright points.
 
     Coordinates are normalized to the full sensor; radius is in units of its
     shorter side. Use the same mask regardless of the eventual export crop.
     """
     h, w = light.shape
-    x = np.arange(w, dtype=np.float32)[None, :] + 0.5 - cfg.palette_x * w
-    y = np.arange(h, dtype=np.float32)[:, None] + 0.5 - cfg.palette_y * h
-    radius = cfg.palette_radius * min(w, h)
+    full_h, full_w = sensor or (h, w)
+    x = (
+        np.arange(w, dtype=np.float32)[None, :] * stride
+        + origin[0]
+        + 0.5
+        - cfg.palette_x * full_w
+    )
+    y = (
+        np.arange(h, dtype=np.float32)[:, None] * stride
+        + origin[1]
+        + 0.5
+        - cfg.palette_y * full_h
+    )
+    radius = cfg.palette_radius * min(full_w, full_h)
     distance = np.hypot(x, y) / radius
     spatial = ease((1 - distance) / 0.55)
     # Require diffuse red excess, not merely an arbitrary region of black sky.

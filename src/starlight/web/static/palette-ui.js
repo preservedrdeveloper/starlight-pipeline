@@ -25,6 +25,9 @@ const paletteUI = (() => {
     if (!$("palettePanel").open) stop();
     draw();
   };
+  $("paletteManual").ontoggle = () => {
+    if (!$("paletteManual").open) stop();
+  };
   function pick(event) {
     if (!pickingPalette || loading) return false;
     const box = $("screen").getBoundingClientRect();
@@ -61,6 +64,74 @@ const paletteUI = (() => {
     ctx.stroke();
     ctx.restore();
   }
+  const names = {
+    original: "普通 RGB",
+    soft: "柔和冷蓝",
+    balanced: "红蓝平衡",
+    bold: "浓郁冷蓝",
+  };
+  const messages = {
+    no_region: "未找到可靠的主要红色星云区域。可返回手动选择中心。",
+    outside_view: "主要红色区域不在当前画幅内，请选择完整画幅后再试。",
+    no_effect: "选区内可映射的红色信号较少，无法生成有明显区别的方案。",
+  };
+  const dialog = $("paletteProofDialog");
+  const grid = $("paletteProofs");
+  $("paletteProofClose").onclick = () => dialog.close();
+  dialog.addEventListener("close", () => grid.replaceChildren());
+  function showProofs(report) {
+    const options = report.candidates;
+    $("paletteProofStatus").textContent =
+      report.status === "ready"
+        ? "已找到主要红色弥散区域 · 下列为实际算法渲染的模拟配色"
+        : messages[report.status] || "未生成自动配色方案。";
+    for (const proof of options) {
+      const card = document.createElement("button");
+      card.className = "paletteProofCard";
+      const image = document.createElement("img");
+      image.src = "data:image/png;base64," + proof.png;
+      image.alt = names[proof.id] + "预览";
+      const title = document.createElement("strong");
+      title.textContent = names[proof.id];
+      card.append(image, title);
+      card.onclick = () => {
+        if (loading || !info) return;
+        for (const [key] of paletteUI.settings)
+          $(key).value = proof.parameters[key];
+        dialog.close();
+        adjust();
+        nativeRun();
+      };
+      grid.append(card);
+    }
+    $("paletteProofHint").hidden = !options.length;
+  }
+  $("paletteAuto").onclick = async () => {
+    if (!native || loading || !file || !info) return;
+    stop();
+    grid.replaceChildren();
+    $("paletteProofHint").hidden = true;
+    $("paletteProofStatus").textContent = "正在检测红色弥散区域并渲染候选方案…";
+    dialog.showModal();
+    loading = true;
+    controls();
+    $("busy").textContent = "正在生成配色预览…";
+    try {
+      const report = await localRenderRequest("/palettes", file, {
+        ...options(),
+        preset: $("preset").value,
+        view: $("crop").value,
+      });
+      if (dialog.open) showProofs(report);
+    } catch (e) {
+      if (dialog.open) $("paletteProofStatus").textContent = e.message;
+      else alertUser(e.message);
+    } finally {
+      loading = false;
+      $("busy").textContent = dirty ? "参数已改 · 待渲染" : "";
+      controls();
+    }
+  };
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && pickingPalette) stop();
   });

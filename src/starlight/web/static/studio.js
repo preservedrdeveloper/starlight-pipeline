@@ -64,7 +64,7 @@ function controls() {
   for (const key of ["config", "preset", "crop", "reset"])
     $(key).disabled = disabled;
   $("drop").disabled = native && loading;
-  $("palettePick").disabled = disabled;
+  $("palettePick").disabled = $("paletteAuto").disabled = disabled;
   for (const key of [
     "actual",
     "fitAll",
@@ -257,7 +257,12 @@ window.ondragleave = () => $("drop").classList.remove("over");
 window.ondrop = (e) => {
   e.preventDefault();
   window.ondragleave();
-  if ($("driveDialog").open || $("albumDialog").open) return;
+  if (
+    $("driveDialog").open ||
+    $("albumDialog").open ||
+    $("paletteProofDialog").open
+  )
+    return;
   if (native && (!$("stackPanel").hidden || e.dataTransfer.files.length > 1)) {
     stackWorkspace.importFiles(e.dataTransfer.files);
   } else if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);

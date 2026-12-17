@@ -434,15 +434,18 @@
         <div id="sliders"></div>
         <details id="palettePanel" hidden>
           <summary>局部色彩映射 <small id="paletteState">关闭</small></summary>
-          <p>
-            将选区内已有的红色弥散信号映射为冷蓝色，尽量保留星点与背景。这是模拟配色，不代表
-            O III 测量。
-          </p>
-          <button id="palettePick" aria-pressed="false">在图上选择中心</button>
-          <div id="paletteSliders"></div>
-          <details id="paletteCoordinates">
-            <summary>精确坐标</summary>
-            <div id="paletteCenterSliders"></div>
+          <button id="paletteAuto">自动生成配色预览</button>
+          <p>本地分析已有红色星云信号。模拟配色，不代表 O III 测量。</p>
+          <details id="paletteManual">
+            <summary>手动微调</summary>
+            <button id="palettePick" aria-pressed="false">
+              在图上选择中心
+            </button>
+            <div id="paletteSliders"></div>
+            <details id="paletteCoordinates">
+              <summary>精确坐标</summary>
+              <div id="paletteCenterSliders"></div>
+            </details>
           </details>
         </details>
         <label id="presetRow" hidden
@@ -473,6 +476,17 @@
         </div>
       </aside>
     </main>
+    <dialog id="paletteProofDialog" aria-labelledby="paletteProofTitle">
+      <div class="paletteProofHeading">
+        <h2 id="paletteProofTitle">选择星云配色</h2>
+        <button id="paletteProofClose" aria-label="关闭配色预览">×</button>
+      </div>
+      <p id="paletteProofStatus" role="status"></p>
+      <div id="paletteProofs" aria-label="配色方案"></div>
+      <p id="paletteProofHint" hidden>
+        缩小采样预览 · 点击一个方案，按原分辨率重新渲染。原始 FITS 保持不变。
+      </p>
+    </dialog>
     <dialog id="albumDialog" aria-labelledby="albumTitle">
       <div class="albumBar">
         <h2 id="albumTitle">艺术排版</h2>

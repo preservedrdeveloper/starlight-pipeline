@@ -7,6 +7,7 @@ from flask import Blueprint, Response, current_app, request, send_file
 
 from ..config import RENDER_KNOBS
 from ..diagnostics import inspect_job
+from ..diagnostics.palette_proofs import palette_proofs
 from ..image_io import encode_png
 from ..pipeline import prepare
 
@@ -82,9 +83,10 @@ def guard():
     return None
 
 
-@studio.post("/inspect", defaults={"inspect": True})
-@studio.post("/render", defaults={"inspect": False})
-def submit(inspect):
+@studio.post("/inspect", defaults={"kind": "inspect"})
+@studio.post("/render", defaults={"kind": "render"})
+@studio.post("/palettes", defaults={"kind": "palettes"})
+def submit(kind):
     if request.mimetype != "application/octet-stream":
         return Response("请选择 FITS 文件", 415)
     lock = current_app.extensions["render_lock"]
@@ -104,7 +106,14 @@ def submit(inspect):
         ):
             return Response("请检查 FITS 文件、预设、画幅和处理参数", 400)
         try:
-            return inspection_response(job) if inspect else render_response(job)
+            if kind == "palettes":
+                report = palette_proofs(job)
+                for proof in report["candidates"]:
+                    proof["png"] = b64encode(proof["png"]).decode("ascii")
+                return report
+            return (
+                inspection_response(job) if kind == "inspect" else render_response(job)
+            )
         except ValueError:
             return Response("无法处理该图像，请检查背景采样区域与图像数据", 400)
     finally:

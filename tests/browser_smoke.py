@@ -430,6 +430,7 @@ class Studio(TestCase):
             expect(page.locator("#metadata")).to_contain_text("32 位浮点")
             page.locator("#stars").fill("0.5")
             page.locator("#palettePanel > summary").click()
+            page.locator("#paletteManual > summary").click()
             page.locator("#palette_strength").fill("0.5")
             expect(page.locator("#fullRecipe")).to_be_disabled()
             page.locator("#apply").click()
@@ -571,6 +572,7 @@ class Studio(TestCase):
         )
         page.set_viewport_size({"width": 1280, "height": 850})
         page.locator("#palettePanel > summary").click()
+        page.locator("#paletteManual > summary").click()
         expect(page.locator("#palette_strength")).to_have_value("0")
         page.locator("#palettePick").click()
         frame = page.locator("#screen").bounding_box()
@@ -597,6 +599,64 @@ class Studio(TestCase):
         )
         page.locator("#reset").click()
         expect(page.locator("#palette_strength")).to_have_value("0")
+        self.assertFalse(failures)
+
+    def test_auto_palette_proofs_and_selection(self):
+        import tomllib
+
+        page, failures, requests = self.open_workspace(app, True)
+        raw = rose_fixture()
+        buf = BytesIO()
+        fits.writeto(buf, raw, fits.Header({"OBJECT": "Synthetic rose"}))
+        page.locator("#picker").set_input_files(
+            {
+                "name": "rose.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        page.locator("#palettePanel > summary").click()
+        page.locator("#paletteAuto").click()
+        cards = page.locator("#paletteProofs button")
+        expect(cards).to_have_count(4, timeout=15000)
+        for card in cards.all():
+            expect(card.locator("img")).to_be_visible()
+            self.assertTrue(
+                card.locator("img").evaluate(
+                    "img => img.complete && img.naturalWidth > 0"
+                )
+            )
+        expect(page.locator("#palette_strength")).to_have_value("0")
+        page.locator("#paletteProofClose").click()
+        expect(page.locator("#save")).to_be_enabled()
+        # Opening/closing a comparison must not render or change any settings.
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 1)
+        page.locator("#paletteAuto").click()
+        expect(cards).to_have_count(4, timeout=15000)
+        page.set_viewport_size({"width": 390, "height": 750})
+        self.assertFalse(
+            page.locator("#paletteProofDialog").evaluate(
+                "el => el.scrollWidth > el.clientWidth"
+            )
+        )
+        cards.nth(2).click()
+        expect(page.locator("#paletteProofDialog")).to_be_hidden()
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        expect(page.locator("#palette_strength")).to_have_value("0.75")
+        with page.expect_download() as event:
+            page.locator("#config").click()
+        cfg = Settings(**tomllib.loads(event.value.path().read_text()))
+        with page.expect_download() as event:
+            page.locator("#save").click()
+        w, h, rows, meta = png.Reader(bytes=event.value.path().read_bytes()).read()
+        self.assertEqual((w, h, meta["bitdepth"]), (240, 320, 16))
+        np.testing.assert_array_equal(
+            np.array(list(rows)).reshape(h, w, 3), process(raw, cfg).transpose(1, 2, 0)
+        )
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 2)
+        self.assertEqual(sum("/palettes?" in u for _, u in requests), 2)
+        self.assertTrue(all(u.startswith(page.url) for _, u in requests))
         self.assertFalse(failures)
 
     def test_python_render_and_export(self):

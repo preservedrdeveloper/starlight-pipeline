@@ -1,9 +1,9 @@
 "use strict";
 // Only the loopback page calls this module. Retain the PNG itself for download.
-async function inspectLocal(file, args) {
+async function localRenderRequest(path, file, args) {
   if (file.size > 192 * 1024 * 1024)
     throw Error("文件超过 192 MiB，请改用命令行");
-  const response = await fetch("/inspect?" + new URLSearchParams(args), {
+  const response = await fetch(path + "?" + new URLSearchParams(args), {
     method: "POST",
     body: file,
     headers: { "X-Starlight": "1", "Content-Type": "application/octet-stream" },
@@ -14,7 +14,14 @@ async function inspectLocal(file, args) {
         ? await response.text()
         : "本机渲染失败，请检查终端输出",
     );
-  const { info, views, stars, input, sky } = await response.json();
+  return response.json();
+}
+async function inspectLocal(file, args) {
+  const { info, views, stars, input, sky } = await localRenderRequest(
+    "/inspect",
+    file,
+    args,
+  );
   let output;
   for (const [name, view] of Object.entries(views)) {
     const str = atob(view.png);
