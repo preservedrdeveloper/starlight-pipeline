@@ -2,13 +2,12 @@
 
 import re
 from dataclasses import replace
-from statistics import median
 
 from ..stacking import StackOptions, preview
 from .statistics import correlations, events, samples, statistics, windows
+from .tuning import KEEPS, capabilities, summary
 
 OBJECTIVES = ("balanced", "faint_nebula", "sharp_stars")
-KEEPS = (1.0, 0.9, 0.8, 0.5)
 
 
 def context(analysis):
@@ -31,17 +30,6 @@ def context(analysis):
     )
 
 
-def candidate(plan):
-    used = [m for m in plan["frames"] if not m["reason"]]
-    return dict(
-        keep=plan["options"]["keep"],
-        accepted=len(used),
-        seconds=plan["seconds"],
-        median_input_fwhm=round(median(m["fwhm"] for m in used), 4) if used else None,
-        clipping_active=plan["clipping_active"],
-    )
-
-
 def build_report(
     analysis, options=StackOptions(), *, indices=None, objective="balanced"
 ):
@@ -53,11 +41,11 @@ def build_report(
     stats = statistics(rows)
     alerts = events(rows, stats)
     trials = [
-        candidate(preview(analysis, replace(options, keep=k), indices=indices))
+        summary(preview(analysis, replace(options, keep=k), indices=indices))
         for k in KEEPS
     ]
     eligible = [t for t in trials if t["accepted"] >= 2]
-    baseline = candidate(plan)
+    baseline = summary(plan)
     # At keep < 100%, removing one light can bring a different light into the
     # top fraction. Offer a pure exclusion comparison only at 100%.
     excluded = None
@@ -69,7 +57,7 @@ def build_report(
         and options.reference not in flagged
         and 2 <= len(retained) < baseline["accepted"]
     ):
-        excluded = candidate(preview(analysis, options, indices=retained))
+        excluded = summary(preview(analysis, options, indices=retained))
     suggestion = None
     if eligible and stats["stars"]["n"] >= 8:
         # Compare the least costly keep setting that yields a material improvement
@@ -91,7 +79,7 @@ def build_report(
             full["keep"],
         )
     return dict(
-        schema_version=1,
+        schema_version=2,
         observation=context(analysis),
         objective=objective,
         order=basis,
@@ -103,9 +91,9 @@ def build_report(
         time_series=list(windows(rows)),
         anomalies=alerts[:24],
         omitted_events=max(0, len(alerts) - 24),
-        configuration=plan["options"],
+        configuration=dict(plan["options"], sigma=options.sigma or 0),
         current=baseline,
-        capabilities={"adjustable": ["keep"], "keep": list(KEEPS)},
+        capabilities=capabilities(stats),
         selection_previews=trials,
         local_trial_keep=suggestion,
         experiments=[],

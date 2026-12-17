@@ -22,7 +22,8 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     $("localAdvice").disabled = waiting || locked;
     $("askDeepSeek").disabled = waiting || locked || !snapshot?.configured;
     $("omitFlags").disabled = waiting || locked;
-    $("tryKeep").disabled = waiting || locked;
+    for (const button of document.querySelectorAll(".tuningPlan button"))
+      button.disabled = waiting || locked;
     for (const button of $("trials").children)
       button.disabled = waiting || locked || button.dataset.invalid === "true";
   }
@@ -32,8 +33,10 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     waiting = false;
     $("diagnosis").hidden = $("interpretation").hidden = true;
     $("payload").textContent = "";
+    $("aiTrial").replaceChildren();
+    $("localTrial").replaceChildren();
     $("advisorMessage").textContent =
-      "本地比较四种保留比例，未经点击发送不会联网。";
+      "本地预览参数与曝光。AI 仅接收经确认的统计报告，无法读取或修改图片。";
     controls();
   }
   $("objective").onchange = reset;
@@ -98,7 +101,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
         " 帧 · " +
         t.seconds.toFixed(1) +
         " 秒";
-      $("omitFlags").onclick = () => apply(1, indices);
+      $("omitFlags").onclick = () => apply({ keep: 1 }, indices);
     }
     $("trials").replaceChildren();
     for (const t of r.selection_previews) {
@@ -123,25 +126,102 @@ function createAdvisor(endpoint, parameters, headers, apply) {
       btn.dataset.invalid = String(t.accepted < 2);
       btn.setAttribute("aria-pressed", String(t.keep === r.current.keep));
       btn.append(title, detail);
-      btn.onclick = () => apply(t.keep);
+      btn.onclick = () => apply({ keep: t.keep });
       $("trials").append(btn);
     }
+    trialView("localTrial", data.local_trial, "本地");
     $("payload").textContent = JSON.stringify(r, null, 2);
     $("remoteNote").textContent = data.configured
       ? "点击发送将通过本机服务调用 DeepSeek Flash，按量计费。观测数据仅含上方报告，不含照片、坐标、文件名或原始时间。"
       : "未配置 DEEPSEEK_API_KEY。仍可下载报告和比较选帧。";
   }
-  function showAdvice(advice) {
+  const fieldNames = {
+    keep: "保留比例",
+    method: "合成方式",
+    sigma: "异常值剔除",
+    iterations: "迭代上限",
+    max_fwhm: "最大 FWHM",
+    max_eccentricity: "最大偏心率",
+    min_stars: "最少星点数",
+    max_rms: "最大 RMS",
+  };
+  function displayValue(key, v) {
+    if (key === "method") return v === "mean" ? "等权平均" : "逆方差加权";
+    if (key === "keep") return v * 100 + "%";
+    if (key === "sigma") return v ? v + " σ" : "关闭";
+    if (v === 0) return "不限";
+    return v + (key === "max_fwhm" || key === "max_rms" ? " px" : "");
+  }
+  function trialView(id, trial, origin) {
+    const box = $(id);
+    box.replaceChildren();
+    box.hidden = !trial;
+    if (!trial) return;
+    const { configuration, current } = snapshot.report;
+    const { after, changes } = trial;
+    const heading = document.createElement("strong");
+    heading.textContent = origin + "方案 · 参数预览";
+    box.append(heading);
+    if (trial.reason) {
+      const reason = document.createElement("p");
+      reason.textContent = trial.reason;
+      box.append(reason);
+    }
+    const dl = document.createElement("dl");
+    function row(label, oldValue, newValue) {
+      const title = document.createElement("dt"),
+        before = document.createElement("dd"),
+        next = document.createElement("dd");
+      title.textContent = label;
+      before.textContent = oldValue;
+      next.textContent = "→ " + newValue;
+      dl.append(title, before, next);
+    }
+    for (const [key, value] of Object.entries(changes))
+      row(
+        fieldNames[key],
+        displayValue(key, configuration[key]),
+        displayValue(key, value),
+      );
+    row("入选帧数", current.accepted, after.accepted);
+    row(
+      "累计曝光",
+      current.seconds.toFixed(1) + " 秒",
+      after.seconds.toFixed(1) + " 秒",
+    );
+    row(
+      "单帧宽度中位数",
+      current.median_input_fwhm?.toFixed(3) ?? "—",
+      after.median_input_fwhm.toFixed(3) + " px",
+    );
+    if (current.reference !== after.reference)
+      row(
+        "合成参考帧",
+        current.reference ? "#" + current.reference : "—",
+        "#" + after.reference,
+      );
+    if (current.clipping_active !== after.clipping_active)
+      row(
+        "像素剔除",
+        current.clipping_active ? "启用" : "未启用",
+        after.clipping_active ? "启用" : "未启用",
+      );
+    const btn = document.createElement("button"),
+      note = document.createElement("small");
+    btn.textContent = "采用" + origin + "参数";
+    btn.onclick = () => apply(changes, [], origin);
+    note.textContent = "仅填入参数，可撤销。已有合成结果会清除，请先保存。";
+    box.append(dl, btn, note);
+  }
+  function showAdvice({ advice, trial }) {
     $("interpretation").hidden = false;
     $("explanation").textContent = advice.summary;
     $("evidence").textContent = advice.evidence
       .map((k) => metrics[k] + "中位数 " + snapshot.report.statistics[k].median)
       .join(" · ");
     $("nextCheck").textContent = advice.check;
-    $("tryKeep").hidden =
-      advice.keep === null || advice.keep === snapshot.report.current.keep;
-    $("tryKeep").textContent = "预览保留 " + advice.keep * 100 + "%";
-    $("tryKeep").onclick = () => apply(advice.keep);
+    trialView("aiTrial", trial, "AI");
+    if (!trial) $("nextCheck").textContent += " 保持当前参数。";
     $("remoteNote").textContent =
       "本次只发送了预览报告。建议需用实际合成图验证。";
   }
@@ -155,7 +235,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     $("interpretation").hidden = true;
     const note = remote ? $("remoteNote") : $("advisorMessage");
     note.textContent = remote
-      ? "正在等待 DeepSeek 解读…"
+      ? "正在请求 DeepSeek 调参建议…"
       : "正在本地比较选帧方案…";
     const body = { ...parameters(), objective: $("objective").value };
     if (remote) body.confirm = snapshot.confirmation;
@@ -171,7 +251,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
         );
       const data = await response.json();
       if (generation !== id) return;
-      if (remote) showAdvice(data.advice);
+      if (remote) showAdvice(data);
       else {
         snapshot = data;
         present(data);

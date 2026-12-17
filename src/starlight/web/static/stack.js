@@ -23,22 +23,46 @@ function createStackWorkspace() {
     reference: "reference",
     iterations: "iterations",
   };
-  const advisor = createAdvisor(
-    () => url,
-    parameters,
-    headers,
-    (keep, exclude = []) => {
-      if (!exclude.length && Number($("stackKeep").value) === keep) return;
-      const option = Array.from($("stackKeep").options).find(
-        (o) => Number(o.value) === keep,
-      );
-      if (option && !busy) {
-        for (const i of exclude) frames[i - 1].check.checked = false;
-        $("stackKeep").value = option.value;
-        changed();
-      }
-    },
-  );
+  // Only form values can cross this boundary. Integration has a separate button.
+  let undoPatch = null;
+  function writeFields(changes) {
+    for (const [key, value] of Object.entries(changes)) {
+      const el = $(fields[key]);
+      if (el.tagName === "SELECT") {
+        const option = Array.from(el.options).find((o) =>
+          key === "method" ? o.value === value : Number(o.value) === value,
+        );
+        el.value = option.value;
+      } else el.value = value;
+    }
+  }
+  function apply(changes, exclude = [], origin = "") {
+    if (busy || !report) return;
+    const before = parameters().stack;
+    if (
+      !exclude.length &&
+      Object.entries(changes).every(([k, v]) => before[k] === v)
+    )
+      return;
+    const saved = origin
+      ? Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]]))
+      : null;
+    for (const i of exclude) frames[i - 1].check.checked = false;
+    writeFields(changes);
+    changed();
+    if (saved) {
+      undoPatch = saved;
+      $("pendingTuning").hidden = false;
+      $("tuningStatus").textContent = origin + "参数已填入，尚未开始堆叠。";
+    }
+  }
+  $("undoTuning").onclick = () => {
+    if (!undoPatch || busy) return;
+    writeFields(undoPatch);
+    changed();
+    status("已恢复调参前的设置。");
+  };
+  const advisor = createAdvisor(() => url, parameters, headers, apply);
   const progress = $("stackProgress"),
     message = $("stackMessage");
   const stages = {
@@ -92,6 +116,7 @@ function createStackWorkspace() {
       ...Object.values(fields),
     ])
       $(key).disabled = busy;
+    $("undoTuning").disabled = busy;
     $("iterations").disabled = busy || $("stackSigma").value === "0";
     $("allFrames").disabled = busy || !analyzed;
     for (const row of frames)
@@ -108,6 +133,8 @@ function createStackWorkspace() {
     url = null;
   }
   function reset() {
+    undoPatch = null;
+    $("pendingTuning").hidden = true;
     revision++;
     clearTimeout(pending);
     release();
@@ -216,6 +243,9 @@ function createStackWorkspace() {
     );
   }
   function present(data) {
+    if (undoPatch)
+      $("tuningStatus").textContent =
+        "已完成堆叠。撤销调参会清除当前结果，请先保存。";
     showPlan(data.report);
     $("stackStats").textContent =
       `已合成 ${report.accepted} / ${frames.length} 帧 · ${report.seconds.toFixed(1)} 秒 · ${report.format}`;
@@ -279,6 +309,8 @@ function createStackWorkspace() {
     status(e.message, true);
   }
   function changed() {
+    undoPatch = null;
+    $("pendingTuning").hidden = true;
     master = report = null;
     const ticket = ++revision;
     clearTimeout(pending);

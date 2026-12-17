@@ -8,6 +8,7 @@ from flask import Blueprint, Response, current_app, request
 
 from ..advisor import build_report
 from ..advisor.deepseek import AdvisorError, interpret
+from ..advisor.tuning import evaluate, local_trial
 from ..stacking.recipe import parameters
 
 advisor = Blueprint("advisor", __name__)
@@ -28,9 +29,8 @@ def review(token):
         if cache.token != token:
             return Response("请重新分析单帧", 410)
         opts, indices = parameters(data)
-        report = build_report(
-            cache.analysis, opts, indices=indices, objective=objective
-        )
+        analysis = cache.analysis
+        report = build_report(analysis, opts, indices=indices, objective=objective)
         cache.refresh()
     except ValueError as exc:
         return Response(str(exc), 400, mimetype="text/plain")
@@ -42,7 +42,12 @@ def review(token):
     ).hexdigest()
     key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if confirm is None:
-        return dict(report=report, confirmation=digest, configured=bool(key))
+        return dict(
+            report=report,
+            confirmation=digest,
+            configured=bool(key),
+            local_trial=local_trial(analysis, opts, indices, report),
+        )
     if confirm != digest:
         return Response("报告已改变，请重新查看后再发送", 409)
     if not key:
@@ -52,7 +57,12 @@ def review(token):
     if not lock.acquire(blocking=False):
         return Response("已有解读请求，请稍后再试", 409)
     try:
-        return dict(advice=interpret(report, key))
+        advice = interpret(report, key)
+        try:
+            trial = evaluate(analysis, opts, indices, report, advice["changes"])
+        except ValueError as exc:
+            return Response(str(exc), 422, mimetype="text/plain")
+        return dict(advice=advice, trial=trial)
     except AdvisorError as exc:
         return Response(str(exc), 502, mimetype="text/plain")
     finally:

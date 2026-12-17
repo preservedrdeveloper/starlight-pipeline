@@ -102,7 +102,7 @@
         </section>
         <section id="advisor" hidden>
           <div class="advisorHead">
-            <h2>观测诊断</h2>
+            <h2>堆叠调参</h2>
             <select id="objective" aria-label="处理目标">
               <option value="balanced">综合平衡</option>
               <option value="faint_nebula">保留微弱星云</option>
@@ -121,21 +121,22 @@
               >切换方案会清除旧合成结果，请先保存。宽度为入选单帧的 FWHM
               中位数，合成效果需实际堆叠后比较。</small
             >
+            <div id="localTrial" class="tuningPlan" hidden></div>
             <details id="reportDetails">
               <summary>查看待发送的统计报告</summary>
               <pre id="payload"></pre>
             </details>
             <div class="advisorHead">
               <button id="exportObservation">保存报告 JSON</button>
-              <button id="askDeepSeek">发送报告给 DeepSeek 解读</button>
+              <button id="askDeepSeek">向 DeepSeek 请求调参建议</button>
             </div>
             <p id="remoteNote"></p>
             <div id="interpretation" hidden>
-              <strong>DeepSeek 解读 · 待验证</strong>
+              <strong>DeepSeek 调参建议 · 待验证</strong>
               <p id="explanation"></p>
               <small id="evidence"></small>
               <p id="nextCheck"></p>
-              <button id="tryKeep" hidden></button>
+              <div id="aiTrial" class="tuningPlan" hidden></div>
             </div>
           </div>
         </section>
@@ -274,6 +275,10 @@
             >
           </details>
           <p id="clipping"></p>
+          <div id="pendingTuning" hidden>
+            <small id="tuningStatus" role="status"></small>
+            <button id="undoTuning">撤销调参</button>
+          </div>
           <button id="runStack" disabled>开始堆叠</button>
         </div>
         <progress id="stackProgress" aria-label="处理进度" hidden></progress>
@@ -422,8 +427,8 @@
           30
           分钟自动释放。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
           FITS 或进入暗房调色。
-          选「生成本地报告」可比较保留比例、排查异常帧。点选方案会清除当前堆叠结果，请先保存。仅点击发送按钮时才会把预览中的统计报告发给
-          DeepSeek。
+          选「生成本地报告」可比较保留比例、排查异常帧。点选方案会清除当前堆叠结果，请先保存。仅主动请求调参建议时才把统计报告发给
+          DeepSeek。采用参数只更新设置和选帧预览。点击「开始堆叠」才会由本地算法合成。
         </p>
       </div>
       <h2>从一张堆栈图开始</h2>

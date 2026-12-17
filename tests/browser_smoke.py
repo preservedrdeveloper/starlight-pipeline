@@ -79,12 +79,17 @@ class Studio(TestCase):
     @patch("starlight.web.advisor.interpret")
     def test_advisor(self, remote):
         remote.return_value = dict(
-            summary="检查星点。", check="比较保留比例。", evidence=["stars"], keep=0.8
+            summary="检查星点。",
+            check="比较保留比例。",
+            evidence=["stars"],
+            changes={"keep": 0.8, "sigma": 5, "iterations": 4, "method": "mean"},
         )
-        page, failures, _ = self.open_workspace(app, True)
+        page, failures, requests = self.open_workspace(app, True)
         page.locator("#stackTab").click()
         with tempfile.TemporaryDirectory() as root:
-            page.locator("#frames").set_input_files(sequence(Path(root)))
+            files = sequence(Path(root))
+            source_bytes = [path.read_bytes() for path in files]
+            page.locator("#frames").set_input_files(files)
             page.locator("#analyzeFrames").click()
             expect(page.locator("#localAdvice")).to_be_visible(timeout=45000)
             page.locator("#localAdvice").click()
@@ -103,11 +108,29 @@ class Studio(TestCase):
             page.locator("#askDeepSeek").click()
             expect(page.locator("#explanation")).to_have_text("检查星点。")
             remote.assert_called_once_with(data, "fixture-key")
-            page.locator("#tryKeep").click()
+            expect(page.locator("#aiTrial")).to_contain_text("等权平均")
+            expect(page.locator("#stackMethod")).to_have_value("weighted")
+            expect(page.locator("#stackSigma")).to_have_value("4")
+            expect(page.locator("#stackKeep")).to_have_value("1")
+            page.locator("#aiTrial button").click()
+            expect(page.locator("#stackMethod")).to_have_value("mean")
+            expect(page.locator("#stackSigma")).to_have_value("5")
+            expect(page.locator("#iterations")).to_have_value("4")
             expect(page.locator("#diagnosis")).to_be_hidden()
             expect(page.locator("#stackKeep")).to_have_value(".8")
             expect(page.locator("#runStack")).to_be_enabled()
-            page.locator("#stackKeep").select_option("1")
+            self.assertFalse(
+                any(
+                    u.endswith(("/integrate", "/render", "/inspect"))
+                    for _, u in requests
+                )
+            )
+            self.assertEqual([path.read_bytes() for path in files], source_bytes)
+            page.locator("#undoTuning").click()
+            expect(page.locator("#stackKeep")).to_have_value("1")
+            expect(page.locator("#stackMethod")).to_have_value("weighted")
+            expect(page.locator("#stackSigma")).to_have_value("4")
+            expect(page.locator("#iterations")).to_have_value("3")
             page.locator("#localAdvice").click()
             page.locator("#omitFlags").click()
             expect(page.locator("#forecast")).to_contain_text(

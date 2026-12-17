@@ -12,6 +12,7 @@ import numpy as np
 
 from starlight.advisor import build_report
 from starlight.advisor.deepseek import AdvisorError, interpret, validate
+from starlight.advisor.tuning import evaluate, local_trial
 from starlight.stacking import StackOptions, preview
 from starlight.stacking.models import Analysis, Candidate, Frame, FrameMetrics
 from starlight.web import create_app
@@ -54,7 +55,9 @@ def fixture(n=20):
     return Analysis(tuple(candidates), 1, "do-not-send", 0.1, 0.2)
 
 
-ANSWER = dict(summary="星点变宽。", evidence=["fwhm"], keep=0.9, check="检查焦点。")
+ANSWER = dict(
+    summary="星点变宽。", evidence=["fwhm"], changes={"keep": 0.9}, check="检查焦点。"
+)
 
 
 class ReportTests(TestCase):
@@ -125,6 +128,84 @@ class ReportTests(TestCase):
         self.assertEqual(preview(a)["accepted"], 20)
 
 
+class TuningTests(TestCase):
+    def test_model_can_only_suggest_numeric_settings_and_method(self):
+        r = build_report(fixture())
+        self.assertEqual(r["schema_version"], 2)
+        for bad in [
+            {"image": "data:image/png;base64,AA=="},
+            {"code": "exit()"},
+            {"path": "/tmp/secret"},
+            {"tool": "integrate"},
+            {"reference": 2},
+            {"tile": 128},
+            {"indices": [1, 2]},
+            {"method": "custom"},
+            {"max_fwhm": 1000},
+            {"max_rms": True},
+            {"iterations": 2.5},
+            {"sigma": -1},
+            {"keep": float("nan")},
+            ["method"],
+        ]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate(dict(ANSWER, changes=bad), r)
+        self.assertEqual(validate(dict(ANSWER, changes={}), r)["changes"], {})
+
+    def test_preview_respects_exclusions_without_reading_pixels(self):
+        a = fixture()
+        opts = StackOptions(reference=2)
+        ids = list(range(2, 21))
+        with (
+            patch("starlight.stacking.integration.pixels", side_effect=AssertionError),
+            patch("starlight.stacking.pipeline.integrate", side_effect=AssertionError),
+        ):
+            r = build_report(a, opts, indices=ids)
+            changes = dict(
+                method="mean",
+                keep=0.8,
+                sigma=5,
+                iterations=4,
+                max_fwhm=r["capabilities"]["max_fwhm"][1],
+            )
+            t = evaluate(a, opts, ids, r, changes)
+            self.assertEqual(t["after"]["accepted"], 14)
+            self.assertEqual(t["after"]["reference"], 2)
+            self.assertEqual(t["after"]["seconds"], 140)
+            self.assertEqual(t["changes"], changes)
+            self.assertEqual(preview(a, opts, indices=ids)["accepted"], 19)
+            self.assertIsNone(evaluate(a, opts, ids, r, dict(keep=1)))
+            local = local_trial(a, opts, ids, r)
+            self.assertEqual(local["after"]["accepted"], 17)
+            self.assertEqual(local["changes"], {"max_fwhm": changes["max_fwhm"]})
+            self.assertIsNone(
+                local_trial(
+                    a,
+                    opts,
+                    ids,
+                    build_report(a, opts, indices=ids, objective="faint_nebula"),
+                )
+            )
+
+    def test_incompatible_combinations_do_not_produce_actions(self):
+        a = fixture()
+        opts = StackOptions(reference=10)
+        r = build_report(a, opts)
+        threshold = r["capabilities"]["max_fwhm"][1]
+        with self.assertRaisesRegex(ValueError, "参考帧"):
+            evaluate(a, opts, None, r, {"max_fwhm": threshold})
+        opts = StackOptions()
+        for ids, changes in [
+            ([1, 10, 11], {"max_fwhm": threshold}),
+            ([1, 2, 3, 4], {"sigma": 5}),
+            ([1, 2, 3, 4, 5], {"sigma": 0, "iterations": 2}),
+        ]:
+            with self.assertRaises(ValueError):
+                evaluate(a, opts, ids, build_report(a, opts, indices=ids), changes)
+        t = evaluate(a, opts, None, build_report(a), {"sigma": 0})
+        self.assertFalse(t["after"]["clipping_active"])
+
+
 class ProviderTests(TestCase):
     @patch("starlight.advisor.deepseek.HTTPSConnection")
     def test_no_redirect_no_raw_data_and_invalid_completions(self, connection):
@@ -133,10 +214,14 @@ class ProviderTests(TestCase):
         res = http.getresponse.return_value
         res.status = 200
 
-        def respond(content, reason="stop"):
+        def respond(content, reason="stop", **extra):
             res.read.return_value = json.dumps(
                 dict(
-                    choices=[dict(message=dict(content=content), finish_reason=reason)]
+                    choices=[
+                        dict(
+                            message=dict(content=content, **extra), finish_reason=reason
+                        )
+                    ]
                 )
             ).encode()
 
@@ -150,12 +235,19 @@ class ProviderTests(TestCase):
         for invalid in [
             "   ",
             "[]",
-            json.dumps(dict(ANSWER, keep=True)),
-            json.dumps(dict(ANSWER, keep=0.99)),
+            json.dumps(dict(ANSWER, changes={"keep": True})),
+            json.dumps(dict(ANSWER, changes={"keep": 0.99})),
             json.dumps(dict(ANSWER, evidence=["made_up"])),
             json.dumps(dict(ANSWER, run="action")),
         ]:
             respond(invalid)
+            with self.assertRaises(AdvisorError):
+                interpret(report, "test-key")
+        for extra in (
+            {"tool_calls": [{"name": "render"}]},
+            {"function_call": {"name": "integrate"}},
+        ):
+            respond(json.dumps(ANSWER), **extra)
             with self.assertRaises(AdvisorError):
                 interpret(report, "test-key")
         respond(json.dumps(ANSWER), "length")
@@ -205,6 +297,9 @@ class ProviderTests(TestCase):
 
         remote.side_effect = reply
         self.assertEqual(post(confirm=confirm).json["advice"], ANSWER)
+        remote.side_effect = None
+        remote.return_value = dict(ANSWER, changes={"image": "png"})
+        self.assertEqual(post(confirm=confirm).status_code, 422)
         remote.side_effect = AdvisorError("offline")
         self.assertEqual(post(confirm=confirm).status_code, 502)
         cache.clear()

@@ -411,3 +411,51 @@ figcaption {
   margin-top: 12px;
   color: #86d3b4;
 }
+.tuningPlan {
+  background: var(--bg);
+  padding: 15px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  margin-top: 14px;
+}
+.tuningPlan dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 1fr 1.2fr;
+  gap: 7px;
+  max-width: 570px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tuningPlan dt {
+  color: var(--muted);
+}
+.tuningPlan dd {
+  margin: 0;
+}
+.tuningPlan dd + dd {
+  color: #86d3b4;
+}
+#stackPanel .tuningPlan button {
+  color: var(--accent);
+}
+.tuningPlan small {
+  display: block;
+  margin-top: 6px;
+}
+#pendingTuning {
+  border-top: 1px solid var(--edge);
+  margin-top: 12px;
+  padding: 10px 0;
+}
+#pendingTuning #tuningStatus {
+  color: #86d3b4;
+}
+@media (max-width: 550px) {
+  .tuningPlan {
+    padding: 10px;
+  }
+  .tuningPlan dl {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
