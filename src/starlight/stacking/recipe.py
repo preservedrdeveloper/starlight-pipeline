@@ -3,7 +3,7 @@
 import tomllib
 from dataclasses import dataclass
 
-from ..config import Settings
+from ..config import RENDER_KNOBS, Settings
 from .models import StackOptions
 
 
@@ -48,8 +48,7 @@ class Recipe:
         if (
             preset not in ("auto", "default", "m42")
             or view not in ("full", "detail", "wide")
-            or set(render)
-            - {"noise_scale", "stretch", "contrast", "saturation", "stars"}
+            or set(render) - RENDER_KNOBS
         ):
             raise ValueError("请检查暗房预设、裁剪与参数")
         Settings(**render)

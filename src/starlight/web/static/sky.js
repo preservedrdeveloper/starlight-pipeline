@@ -237,6 +237,7 @@ function bindSky() {
     if (!info || !item) return;
     $("split").setAttribute("aria-pressed", false);
     $("skyToggle").setAttribute("aria-pressed", true);
+    manualZoom = true;
     zoom = Math.max(zoom, 1);
     cx = (item.x + 0.5) / info.width;
     cy = (item.y + 0.5) / info.height;

@@ -3,6 +3,20 @@ from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
+RENDER_KNOBS = frozenset(
+    {
+        "stretch",
+        "contrast",
+        "noise_scale",
+        "saturation",
+        "stars",
+        "palette_strength",
+        "palette_x",
+        "palette_y",
+        "palette_radius",
+    }
+)
+
 
 def valid(x, lo, hi):
     return type(x) in (int, float) and isfinite(x) and lo <= x <= hi
@@ -20,6 +34,10 @@ class Settings:
     balance: tuple = (1.0, 1.0, 1.0)
     black: tuple = (10, 13, 20)
     views: dict = field(default_factory=dict)
+    palette_strength: float = 0.0
+    palette_x: float = 0.5
+    palette_y: float = 0.5
+    palette_radius: float = 0.18
 
     def __post_init__(self):
         for name, lo, hi in [
@@ -29,6 +47,10 @@ class Settings:
             ("stars", 0, 3),
             ("noise_scale", 0.1, 10),
             ("saturation", 0, 2),
+            ("palette_strength", 0, 1),
+            ("palette_x", 0, 1),
+            ("palette_y", 0, 1),
+            ("palette_radius", 0.03, 0.8),
         ]:
             if not valid(getattr(self, name), lo, hi):
                 raise ValueError(f"{name} must be in [{lo}, {hi}]")

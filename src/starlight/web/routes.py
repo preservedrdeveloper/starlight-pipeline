@@ -5,12 +5,13 @@ from io import BytesIO
 
 from flask import Blueprint, Response, current_app, request, send_file
 
+from ..config import RENDER_KNOBS
 from ..diagnostics import inspect_job
 from ..image_io import encode_png
 from ..pipeline import prepare
 
 studio = Blueprint("studio", __name__)
-KNOBS = {"stretch", "contrast", "noise_scale", "saturation", "stars"}
+KNOBS = RENDER_KNOBS
 
 
 @studio.get("/")

@@ -14,19 +14,34 @@ const settings = [
   ["saturation", "色彩饱和度", 0, 2, 0.05],
   ["stars", "星点亮度", 0, 2, 0.05],
 ];
+const sliderDefaults = native
+  ? { ...defaults, ...paletteUI.defaults }
+  : defaults;
+if (native) settings.push(...paletteUI.settings);
+$("palettePanel").hidden = !native;
 const options = () =>
   Object.fromEntries(settings.map(([key]) => [key, Number($(key).value)]));
 for (const [key, title, min, max, step] of settings) {
   const label = document.createElement("label"),
     input = document.createElement("input");
   input.type = "range";
-  Object.assign(input, { id: key, min, max, step, value: defaults[key] });
+  Object.assign(input, { id: key, min, max, step, value: sliderDefaults[key] });
   label.htmlFor = key;
   label.innerHTML = title + '<output id="' + key + 'Val"></output>';
   input.oninput = adjust;
-  $("sliders").append(label, input);
+  $(
+    ["palette_x", "palette_y"].includes(key)
+      ? "paletteCenterSliders"
+      : key.startsWith("palette_")
+        ? "paletteSliders"
+        : "sliders",
+  ).append(label, input);
 }
 function display() {
+  if (native)
+    $("paletteState").textContent = Number($("palette_strength").value)
+      ? "模拟冷蓝"
+      : "关闭";
   for (const [key, , min, max] of settings) {
     $(key + "Val").value = Number($(key).value).toFixed(
       key === "stretch" ? 1 : 2,
@@ -49,6 +64,16 @@ function controls() {
   for (const key of ["config", "preset", "crop", "reset"])
     $(key).disabled = disabled;
   $("drop").disabled = native && loading;
+  $("palettePick").disabled = disabled;
+  for (const key of [
+    "actual",
+    "fitAll",
+    "fillFrame",
+    "expandView",
+    "plus",
+    "minus",
+  ])
+    $(key).disabled = !info;
   $("stackTab").disabled = loading;
   $("save").disabled = $("quick").disabled =
     disabled || dirty || !views[4].ready || (native && !output);
@@ -70,7 +95,8 @@ function controls() {
     : "";
 }
 function reset() {
-  for (const [key] of settings) $(key).value = defaults[key];
+  for (const [key] of settings) $(key).value = sliderDefaults[key];
+  paletteUI.stop();
   display();
 }
 function metadata(data) {
@@ -81,6 +107,7 @@ function metadata(data) {
   $("info").hidden = false;
   $("filename").textContent = file ? file.name : "M42 · 缩小示例";
   $("filename").title = $("filename").textContent;
+  $("drop").querySelector("span").textContent = "更换 FITS";
   const rows = [
     info.w + " × " + info.h,
     info.sample ? "RGB 8 位" : info.float32 ? "RGB 32 位浮点" : "RGB 16 位",
@@ -97,7 +124,7 @@ function metadata(data) {
     previous.width !== info.width ||
     previous.height !== info.height
   )
-    fit(!!info.sample);
+    fit();
 }
 function complete() {
   loading = dirty = false;
@@ -115,6 +142,7 @@ function fail(message) {
 async function nativeRun() {
   if (loading || !file) return;
   loading = true;
+  paletteUI.stop();
   alertUser();
   controls();
   $("busy").textContent = "本机渲染中…";
@@ -177,6 +205,7 @@ function load(input) {
   clearViews();
   $("info").hidden = $("presetRow").hidden = true;
   $("title").textContent = "星图预览";
+  $("drop").querySelector("span").textContent = "打开 FITS";
   $("badge").hidden = true;
   $("crop").value = "full";
   $("preset").value = "default";
@@ -276,7 +305,9 @@ $("save").onclick = () =>
   native ? download(output, "starlight-16.png") : $("quick").onclick();
 $("help").onclick = () => $("guide").showModal();
 $("close").onclick = () => $("guide").close();
-$("mode").textContent = native ? "本机 · 16 位" : "浏览器 · 8 位";
+$("drop").title = native
+  ? "选择或拖入 RGB 16 位 / 32 位浮点 FITS · 最大 192 MiB"
+  : "选择或拖入 RGB 16 位 FITS · 最大 96 MiB";
 reset();
 clearViews();
 controls();

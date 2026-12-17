@@ -18,7 +18,10 @@ let info,
   zoom = 1,
   cx = 0.5,
   cy = 0.5,
-  drag;
+  drag,
+  framing = "fit",
+  manualZoom = false,
+  expanded = false;
 const views = stageNames.map((name, i) => {
   const button = document.createElement("button");
   button.innerHTML =
@@ -32,6 +35,10 @@ const views = stageNames.map((name, i) => {
 
 function clearViews() {
   info = stars = rawStats = null;
+  framing = "fit";
+  manualZoom = false;
+  $("viewer").classList.remove("fitted");
+  if (expanded) expand(false);
   showSky(null);
   $("toggleInput").checked = false;
   $("toggleInput").disabled = true;
@@ -135,6 +142,7 @@ $("overlay").onclick = () => {
   draw();
 };
 $("actual").onclick = () => {
+  manualZoom = true;
   zoom = 1;
   draw();
 };
@@ -193,30 +201,61 @@ function draw() {
     $("skyToggle").getAttribute("aria-pressed") === "true"
   )
     paintSky(ctx, w, h, w / 2 - cx * width, h / 2 - cy * height, zoom, false);
+  if (!compare && stage === 4)
+    paletteUI.guide(ctx, w / 2 - cx * width, h / 2 - cy * height, zoom);
   $("scale").textContent = Math.round(zoom * 100) + "%";
+}
+function resizeView() {
+  if (!info) return;
+  if (!manualZoom) {
+    const box = $("viewer");
+    zoom = (framing === "fill" ? Math.max : Math.min)(
+      box.clientWidth / info.width,
+      box.clientHeight / info.height,
+    );
+  }
+  draw();
 }
 function fit(cover = false) {
   if (!info) return;
-  zoom = (cover ? Math.max : Math.min)(
-    $("viewer").clientWidth / info.width,
-    $("viewer").clientHeight / info.height,
-  );
-  if (cover && $("viewer").clientWidth < 600) zoom = Math.max(zoom * 0.7, 0.42);
-  cx = cover ? 0.56 : 0.5;
-  cy = cover ? 0.465 : 0.5;
-  draw();
+  manualZoom = false;
+  framing = cover ? "fill" : "fit";
+  const box = $("viewer");
+  box.style.setProperty("--frame-aspect", info.width / info.height);
+  box.classList.toggle("fitted", !cover);
+  cx = cy = 0.5;
+  resizeView();
+}
+function expand(open) {
+  if (open && !info) return;
+  expanded = open;
+  $("viewer").classList.toggle("expanded", open);
+  document.body.classList.toggle("view-expanded", open);
+  $("expandView").textContent = open ? "退出" : "大图";
+  $("expandView").setAttribute("aria-pressed", open);
+  // Refit in the larger/smaller frame; don't retain an accidental crop.
+  fit(framing === "fill");
 }
 $("fitAll").onclick = () => fit();
+$("fillFrame").onclick = () => fit(true);
+$("expandView").onclick = () => expand(!expanded);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && expanded) expand(false);
+});
 $("plus").onclick = () => {
+  manualZoom = true;
   zoom = Math.min(10, zoom * 1.3);
   draw();
 };
 $("minus").onclick = () => {
+  manualZoom = true;
   zoom = Math.max(0.04, zoom / 1.3);
   draw();
 };
 $("screen").onpointerdown = (e) => {
   if (!info) return;
+  if (paletteUI.pick(e)) return;
+  manualZoom = true;
   $("screen").setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY, cx, cy];
 };
@@ -237,4 +276,4 @@ $("split").onclick = () => {
   draw();
 };
 $("wipe").oninput = draw;
-new ResizeObserver(draw).observe($("viewer"));
+new ResizeObserver(resizeView).observe($("viewer"));

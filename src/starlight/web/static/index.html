@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="album.css" />
     <script defer src="native.js"></script>
     <script defer src="drive.js"></script>
+    <script defer src="palette-ui.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="stack-charts.js"></script>
     <script defer src="advisor.js"></script>
@@ -305,10 +306,19 @@
         <div class="bar">
           <h1 id="title">星图预览</h1>
           <span id="badge" hidden>示例</span>
+          <input id="picker" type="file" accept=".fit,.fits,.fts" hidden />
+          <button id="drop" aria-label="选择 FITS 文件" title="选择或拖入 FITS">
+            <svg><use href="#upload" /></svg><span>打开 FITS</span>
+          </button>
           <button id="split" disabled aria-pressed="false">
             <svg><use href="#compare" /></svg>对比原图
           </button>
         </div>
+        <div id="info" hidden>
+          <span id="filename"></span>
+          <span id="metadata"></span>
+        </div>
+        <div id="error" role="alert" hidden></div>
         <div id="viewer">
           <canvas
             id="screen"
@@ -336,6 +346,16 @@
             </button>
             <button id="fitAll" aria-label="适应画面" title="适应画面">
               <svg><use href="#fit" /></svg>
+            </button>
+            <button
+              id="fillFrame"
+              title="铺满预览，允许裁切"
+              aria-label="铺满预览"
+            >
+              铺满
+            </button>
+            <button id="expandView" aria-pressed="false" aria-label="大图预览">
+              大图
             </button>
           </div>
           <div id="modelNote" hidden></div>
@@ -403,19 +423,6 @@
         </div>
       </section>
       <aside>
-        <h2>
-          <svg><use href="#upload" /></svg>输入文件<span id="mode"></span>
-        </h2>
-        <input id="picker" type="file" accept=".fit,.fits,.fts" hidden />
-        <button id="drop">
-          <strong>点击选择或拖入 FITS</strong
-          ><small id="fileHint">RGB 16 位堆栈图 · 最大 96 MiB</small>
-        </button>
-        <div id="error" role="alert" hidden></div>
-        <div id="info" hidden>
-          <div id="filename"></div>
-          <div id="metadata"></div>
-        </div>
         <div class="adjust">
           <h2>
             <svg><use href="#tune" /></svg>处理参数
@@ -425,6 +432,19 @@
           </button>
         </div>
         <div id="sliders"></div>
+        <details id="palettePanel" hidden>
+          <summary>局部色彩映射 <small id="paletteState">关闭</small></summary>
+          <p>
+            将选区内已有的红色弥散信号映射为冷蓝色，尽量保留星点与背景。这是模拟配色，不代表
+            O III 测量。
+          </p>
+          <button id="palettePick" aria-pressed="false">在图上选择中心</button>
+          <div id="paletteSliders"></div>
+          <details id="paletteCoordinates">
+            <summary>精确坐标</summary>
+            <div id="paletteCenterSliders"></div>
+          </details>
+        </details>
         <label id="presetRow" hidden
           >渲染预设<select id="preset">
             <option value="default">通用</option>
@@ -611,7 +631,9 @@
         在电脑项目目录运行 <code>make web</code>，打开
         <code>127.0.0.1:8765</code> 使用 Photutils
         和多尺度渲染。调参后点击「应用参数并重新渲染」，确认成片再下载同一份 16
-        位 PNG。平移、缩放、星点标记不会改变文件。
+        位
+        PNG。平移、缩放、星点标记不会改变文件。用「适应画面」「铺满」和「大图」切换构图。
+        局部色彩映射默认关闭，可选中心、半径和强度，将已有红色弥散信号映射至冷蓝色；它不是光谱测量。
       </p>
     </dialog>
   </body>

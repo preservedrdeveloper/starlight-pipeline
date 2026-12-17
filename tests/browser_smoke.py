@@ -16,6 +16,7 @@ from demo_advisor import sequence
 from flask import Flask
 from playwright.sync_api import expect, sync_playwright
 from stack_fixture import lights
+from test_palette import rose_fixture
 from test_pipeline import fixture
 from test_sky import field
 from werkzeug.serving import make_server
@@ -428,6 +429,8 @@ class Studio(TestCase):
             expect(page.locator("#metadata")).to_contain_text("6 帧")
             expect(page.locator("#metadata")).to_contain_text("32 位浮点")
             page.locator("#stars").fill("0.5")
+            page.locator("#palettePanel > summary").click()
+            page.locator("#palette_strength").fill("0.5")
             expect(page.locator("#fullRecipe")).to_be_disabled()
             page.locator("#apply").click()
             expect(page.locator("#fullRecipe")).to_be_enabled(timeout=15000)
@@ -464,6 +467,7 @@ class Studio(TestCase):
     def exercise(self, site, native):
         page, failures, requests = self.open_workspace(site, native)
         if not native:
+            expect(page.locator("#palettePanel")).to_be_hidden()
             expect(page.locator("#stackTab")).to_be_hidden()
             expect(page.locator("#developDrive")).to_be_hidden()
             expect(page.locator("#save")).to_be_enabled(timeout=45000)
@@ -523,6 +527,77 @@ class Studio(TestCase):
             page.evaluate("document.documentElement.scrollWidth > innerWidth")
         )
         self.assertEqual(failures, [])
+
+    def test_portrait_framing_and_local_palette(self):
+        import tomllib
+
+        page, failures, _ = self.open_workspace(app, True)
+        raw = rose_fixture()[:, :, 30:210]
+        buf = BytesIO()
+        fits.writeto(buf, raw, fits.Header({"OBJECT": "Synthetic rose"}))
+        page.locator("#picker").set_input_files(
+            {
+                "name": "rose.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#save")).to_be_enabled(timeout=20000)
+        expect(page.locator("#drop")).to_contain_text("更换 FITS")
+        expect(page.locator("main aside #picker")).to_have_count(0)
+        expect(page.locator("main #picker")).to_have_count(1)
+        viewer = page.locator("#viewer")
+        fitted = viewer.bounding_box()
+        self.assertAlmostEqual(
+            fitted["width"] / fitted["height"], 180 / 320, delta=0.003
+        )
+        self.assertGreater(fitted["height"], 600)
+        self.assertLess(fitted["y"] + fitted["height"], 850 + 8)
+        page.locator("#fillFrame").click()
+        self.assertGreater(viewer.bounding_box()["width"], fitted["width"] * 1.5)
+        page.locator("#fitAll").click()
+        page.locator("#expandView").click()
+        self.assertAlmostEqual(viewer.bounding_box()["height"], 850, delta=3)
+        page.keyboard.press("Escape")
+        expect(page.locator("#expandView")).to_have_attribute("aria-pressed", "false")
+        self.assertAlmostEqual(viewer.bounding_box()["width"], fitted["width"], delta=2)
+        page.set_viewport_size({"width": 390, "height": 750})
+        portrait = viewer.bounding_box()
+        self.assertAlmostEqual(
+            portrait["width"] / portrait["height"], 180 / 320, delta=0.004
+        )
+        self.assertFalse(
+            page.evaluate("document.documentElement.scrollWidth > innerWidth")
+        )
+        page.set_viewport_size({"width": 1280, "height": 850})
+        page.locator("#palettePanel > summary").click()
+        expect(page.locator("#palette_strength")).to_have_value("0")
+        page.locator("#palettePick").click()
+        frame = page.locator("#screen").bounding_box()
+        page.mouse.click(
+            frame["x"] + frame["width"] * 0.6, frame["y"] + frame["height"] * 0.45
+        )
+        expect(page.locator("#palette_x")).to_have_value("0.6")
+        expect(page.locator("#palette_y")).to_have_value("0.45")
+        expect(page.locator("#palette_strength")).to_have_value("0.75")
+        expect(page.locator("#save")).to_be_disabled()
+        page.locator("#apply").click()
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        with page.expect_download() as event:
+            page.locator("#config").click()
+        settings = Settings(**tomllib.loads(event.value.path().read_text()))
+        self.assertEqual(settings.palette_strength, 0.75)
+        with page.expect_download() as event:
+            page.locator("#save").click()
+        w, h, rows, meta = png.Reader(bytes=event.value.path().read_bytes()).read()
+        self.assertEqual((w, h, meta["bitdepth"]), (180, 320, 16))
+        np.testing.assert_array_equal(
+            np.array(list(rows)).reshape(h, w, 3),
+            process(raw, settings).transpose(1, 2, 0),
+        )
+        page.locator("#reset").click()
+        expect(page.locator("#palette_strength")).to_have_value("0")
+        self.assertFalse(failures)
 
     def test_python_render_and_export(self):
         self.exercise(app, True)

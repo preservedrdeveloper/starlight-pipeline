@@ -463,7 +463,6 @@ function createStackWorkspace() {
       openDrive(artifacts(master), "Stack-" + master.recipe.digest.slice(0, 8));
   };
   $("workspaces").hidden = $("batchGuide").hidden = false;
-  $("fileHint").textContent = "RGB 16 位或浮点 32 位 · 最大 192 MiB";
   $("stackTab").onclick = () => {
     if (!loading) show(true);
   };

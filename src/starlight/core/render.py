@@ -3,6 +3,7 @@
 import numpy as np
 
 from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
+from .palette import COOL_CHROMA, palette_weight
 
 
 def render(rgb, diffuse, detail, cfg):
@@ -80,9 +81,14 @@ def render(rgb, diffuse, detail, cfg):
     )
     star_luma = light - luminance(detail)
     star_tone = cfg.stars * 64 * np.arcsinh(stars / 22)
+    palette = (
+        palette_weight(broad, color_light, stars, cfg) if cfg.palette_strength else None
+    )
     out = np.empty(rgb.shape, dtype=np.uint16)
     for j, plane in enumerate(rgb):
         ratio = (broad[j] - color_light) / np.maximum(6, color_light)
+        if palette is not None:
+            ratio = mix(ratio, COOL_CHROMA[j], palette)
         cloud = cfg.black[j] + tone * (1 + saturation * np.clip(ratio, -0.78, 1.15))
         star_color = 1 + 0.77 * np.clip(
             (plane - detail[j] - star_luma) / np.maximum(40, star_luma), -0.58, 0.85

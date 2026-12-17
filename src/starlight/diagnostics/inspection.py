@@ -29,6 +29,8 @@ def describe(meta, width, height, preset, crop):
     return dict(
         w=width,
         h=height,
+        crop_x=crop[0],
+        crop_y=crop[1],
         width=crop[2],
         height=crop[3],
         preset=preset,
