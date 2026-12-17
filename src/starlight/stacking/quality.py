@@ -56,15 +56,3 @@ def measure(frame, index):
             np.sqrt(min(100, metrics.stars)) * (1 - ecc**2) / (max(fwhm, 1) * noise)
         )
     return Candidate(frame, metrics, points)
-
-
-def select(candidates, keep):
-    ranked = sorted(
-        (c for c in candidates if not c.metrics.reason), key=lambda c: -c.metrics.score
-    )
-    if len(ranked) < 2:
-        raise ValueError("可用帧不足两张，请检查星点数量、对焦及噪声")
-    n = max(2, int(np.ceil(keep * len(ranked))))
-    for candidate in ranked[n:]:
-        candidate.metrics.reason = "未入选质量排名"
-    return ranked[:n]

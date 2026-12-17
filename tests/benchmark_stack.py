@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from stack_fixture import lights
 
-from starlight.stacking import StackOptions, stack
+from starlight.stacking import StackOptions, analyze, stack_analyzed
 
 
 def main():
@@ -26,8 +26,9 @@ def main():
             shape=(3840, 2160) if full else (360, 480),
             bayer=full,
         )
+        analysis = analyze(files)
         for options in (StackOptions(method="mean", sigma=None), StackOptions()):
-            master = stack(files, options)
+            master = stack_analyzed(analysis, options)
             stats = master.report
             rows = [r for r in stats["frames"] if r["weight"]]
             print(
@@ -51,7 +52,9 @@ def main():
                             )
                         ),
                         rejected=stats["rejected"],
-                        timing_s=stats["timing"],
+                        shared_analysis_s=analysis.measure_seconds
+                        + analysis.register_seconds,
+                        integration_s=stats["timing"]["integrate"],
                         process_peak_mib=resource.getrusage(
                             resource.RUSAGE_SELF
                         ).ru_maxrss

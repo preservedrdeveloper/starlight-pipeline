@@ -43,6 +43,8 @@ function alertUser(message = "") {
 }
 function controls() {
   const disabled = !info || loading;
+  $("fullRecipe").hidden = !native || !file?.recipe || !info;
+  $("fullRecipe").disabled = disabled || dirty || !output;
   for (const [key] of settings) $(key).disabled = disabled;
   for (const key of ["config", "preset", "crop", "reset"])
     $(key).disabled = disabled;

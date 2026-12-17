@@ -113,6 +113,7 @@ def session(sources):
         fingerprint = sha256(raw_array(frame)).digest()
         if fingerprint in fingerprints:
             raise ValueError(f"第 {i} 帧 · 像素与之前的单帧完全重复")
+        frame.fingerprint = fingerprint
         fingerprints.add(fingerprint)
         frames.append(frame)
     return frames

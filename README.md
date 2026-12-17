@@ -19,10 +19,21 @@ make web
 ## 第一次堆叠
 
 1. 在 Seestar 开始观测前打开「保存单帧」。保留同一目标、构图、曝光和滤镜的单帧，并另存设备合成的 FITS 作对照。
-2. 运行 `make web`，在「单帧堆叠」多选或拖入亮场文件。取消勾选不想使用的帧。第一轮建议使用全部可用帧、逆方差加权和 4σ。计算期间可以查看阶段和进度。
-3. 查看参考帧、星点数、星点宽度 FWHM、噪声估计、配准 RMS 误差和权重。FWHM 和 RMS 的单位为像素。青色图越亮，覆盖越充分。金色图越亮，被剔除的样本越多。预览缩小时分别取区域内最小覆盖和最大剔除数。
-4. 下载 Master FITS 和 JSON 报告，再改参数做第二次实验。改变堆叠设置、勾选或重新选文件会清除当前堆叠结果。点击「进入暗房」可直接处理合成图。之后调色只需重跑渲染。关闭页面前保存需要的文件。
-5. 做对照时保持输入顺序、勾选、保留比例与后期设置一致。先选择等权平均并关闭异常剔除，再逐项启用加权或剔除。比较同一片空白天空的噪声、亮星周围的残差和边缘覆盖。单独比较设备合成图时还要确认两边实际采用的曝光数量与像素尺度。
+2. 用 `make web` 启动「单帧堆叠」，拖入一组亮场，点「分析并配准」。网页按文件名排序。先看星点宽度和背景随文件顺序的变化，点击趋势图可定位到对应的帧。背景取三个通道背景中位数的平均，平移量是配准变换中平移向量的长度，包含绕画面中心旋转带来的影响。
+3. 取消勾选不需要的帧，或展开「高级筛选与合成」。表格会列出排除原因和预计权重，图上同步更新累计入选曝光。评分只在这一批内比较。第一轮建议保留全部可用帧，采用逆方差加权和 4σ。
+4. 点「开始堆叠」。青色图越亮，覆盖越充分。金色图越亮，被剔除的样本越多。预览缩小时分别取区域内最小覆盖和最大剔除数。下载 Master FITS、报告和配方，或点「进入暗房」直接调色。
+5. 返回堆叠页调参数，旧合成结果会从堆叠页清除，分析可继续复用。暗房保留已打开的那次结果，需再次点击「进入暗房」切换到新结果。建议逐次只改一个参数，对比同一块天空的噪声、亮星周围的残差和边缘覆盖。
+
+## 选帧和堆叠参数
+
+| 控件 | 默认值 | 对结果的影响 |
+| --- | --- | --- |
+| 最少星点数、最大 FWHM、最大偏心率、最大 RMS | 0 | 0 表示不设该条件。FWHM 和 RMS 用像素表示。偏心率越低，星点越圆。测量或配准失败的帧始终排除 |
+| 保留质量排名 | 全部可用帧 | 先应用手动勾选和阈值，再从剩下的帧中保留 100%、90%、80% 或 50%。数量向上取整，尽可能保留至少两帧 |
+| 合成参考帧 | 入选中最高分 | 决定输出网格和背景基准。手选帧必须勾选且通过阈值，会占一个保留名额。改参考帧只需重新组合坐标变换。配准统计仍相对最初的配准基准 |
+| 合成方式 | 逆方差加权 | 可改等权平均。表中权重是全局权重，每个像素按实际覆盖与剔除结果重新归一化 |
+| 异常值剔除、迭代上限 | 4σ、3 次 | 网页支持关闭、3σ、4σ、5σ，最多迭代 1 至 10 次。每个位置需有至少 5 帧有效样本 |
+| 分块边长上限 | 256 像素 | 网页可选 128、256 或 512。较小的块降低工作内存，可能增加读取次数 |
 
 ## 用 CLI 处理文件夹
 
@@ -35,27 +46,42 @@ make setup
 .venv/bin/starlight out/master.fits out/photo.png --preset auto
 ```
 
+## 重放网页实验
+
+在堆叠页导出 `starleaf-recipe.toml`。如果还要复现调色，在暗房中应用参数后选择「导出堆叠与调色配方」。配方保存勾选编号、堆叠设置和可选的渲染设置。它不包含图像、文件名和路径。保留整批原文件，包括未勾选的帧。CLI 会验证按顺序计算的像素与关键文件头摘要，避免将第 3 帧的选择误用于另一批数据。
+
+```sh
+.venv/bin/starlight stack data/lights --recipe starleaf-recipe.toml -o out/replay.fits --report out/replay.json --png out/replay.png
+```
+
+省略 `--png` 只运行堆叠。没有渲染设置时，`--png` 使用 auto 预设。重放会重新分析原始帧，依赖版本和浮点环境可能影响结果。可编辑配方的 [stack] 和 [render] 表做对照实验。`--recipe` 与单独的堆叠参数互斥。原有的 `starlight.toml` 仅用于暗房的 `--preset`。
+
 ## 堆叠的输入和输出
 
 - 本机网页每次接收 2 至 512 帧，含表单开销的整个请求上限为 12 GiB。Flask 在本机临时目录缓冲上传，一个请求打开多份文件。留足临时磁盘空间。大批量、内存紧张、文件句柄受限时直接使用 CLI。
 - 使用同一设备和采集设置的 16 位主图。每边至少 128 像素，每帧最多 1200 万像素。支持 RGB 三平面或带 RGGB、GRBG、GBRG、BGGR 标记的二维拜耳亮场。按存储行顺序解释 BAYERPAT，应用 XBAYROFF 和 YBAYROFF，双线性解码。缺失排列不猜测。需用真实单帧确认具体固件的排列与颜色。
 - EXPTIME 必填且以秒计。核对尺寸、通道、BZERO、BSCALE、目标、滤镜、曝光、增益、合并像素、设备及 CALSTAT 和 DARKCOR 标记。像素完全相同的副本会被拦下。缺少校准字段时无法判断设备做过哪些校准。此版按采集端已处理的数据使用，不额外做暗场、平场或偏置校准。
 - 线性 Master 主图为三通道 float32，保留输入信号量级。COVERAGE 和 REJECTED 扩展分别记录每个像素有效帧数和因异常被剔除的帧数。画面外样本不参与统计。STACKCNT 和 TOTALEXP 按成功纳入的整帧计算，边缘的实际覆盖可能更少。
-- 合成图仅带目标、滤镜、曝光和堆叠参数等必要字段。不会复制设备标识、观测位置和原始 WCS。报告里的 index 从 1 开始，按提交顺序编号，跳过网页中未勾选的帧，不写入路径。请保留原始观测文件和顺序。
-- 在本机使用 `POST /stack/<uuid>` 提交 multipart 表单的多个 frames，响应为 FITS。使用同一标识的 GET 查询阶段与最后一份报告。两者都要同源并带 X-Starlight 请求头，处理锁与暗房共用。下一个批次会替换上一份状态。服务使用单进程多线程，无持久任务队列。
+- 合成图仅带目标、滤镜、曝光和堆叠参数等必要字段。不会复制设备标识、观测位置和原始 WCS。报告里的 index 从 1 开始，按提交顺序编号，保留未勾选帧的编号和排除原因，不写入路径。请保留原始观测文件和顺序。
+- 本机缓存一批单帧和配准结果。文件用数字编号写入独立的系统临时目录。点击清空、替换批次或闲置 30 分钟会清理缓存。关闭页面时浏览器尝试释放缓存。异常终止进程可能留下临时文件。多个标签页共用一个批次，过期后需重新分析。
+- HTTP 接口同源并要求 X-Starlight 请求头，使用单进程和暗房共用的处理锁。对 `/stack/<uuid>/analyze` 用 POST 提交 multipart 的 frames。对同一批的 `/preview` 和 `/integrate` 子路径用 POST 提交 JSON，例如 `{"indices":[1,2,4],"stack":{"method":"mean","sigma":0}}`，分别返回选帧报告和 FITS。对 `/stack/<uuid>` 用 GET 查阶段与最后一份报告，DELETE 清理缓存。原有的一次性 POST 保留。
 
 ## 堆叠代码导览
 
-先读 `stacking/pipeline.py` 中的 stack。它接收一组路径或可寻址的本地文件，返回 MasterFrame。渲染可以直接使用内存里的数组。
+先读 `stacking/pipeline.py`。一次性处理可以调用 `stack(files)`。要多次尝试不同配置，保留 analyze 的结果并保持源文件可读且不变。preview 只计算选帧方案，stack_analyzed 按同一逻辑合成。
 
 ```python
 from pathlib import Path
-from starlight.stacking import StackOptions, stack, save_master
+from starlight.stacking import StackOptions, analyze, preview, stack_analyzed, save_master
 from starlight.pipeline import prepare_rgb
 from starlight.image_io import write_png
 
 files = sorted(Path("data/lights").glob("*.fit"))
-master = stack(files, StackOptions(method="weighted", sigma=4, keep=1), progress=print)
+analysis = analyze(files, progress=print)
+options = StackOptions(method="weighted", sigma=4, keep=0.9)
+plan = preview(analysis, options)
+print(plan["accepted"], plan["seconds"])
+master = stack_analyzed(analysis, options, progress=print)
 save_master(Path("out/master.fits"), master)
 job = prepare_rgb(master.image, master.metadata, preset="auto")
 write_png(Path("out/photo.png"), job.render())
@@ -65,7 +91,10 @@ write_png(Path("out/photo.png"), job.render())
 | --- | --- |
 | stacking/models.py | StackOptions、逐帧统计、参考坐标系和 MasterFrame |
 | stacking/session.py | 检查文件头、检查重复像素、按窗口读取、Bayer 解码 |
-| stacking/quality.py | 复用 Photutils 星点检测，按局部二阶矩估算宽度、偏心率，按星点数、形状和噪声进行相对排名。keep 在 (0, 1] 内，向上取整且至少保留两张可用帧 |
+| stacking/quality.py | 复用 Photutils 星点检测，按局部二阶矩估算宽度、偏心率，按星点数、形状和噪声进行相对排名 |
+| stacking/selection.py | 合并手选与质量筛选、重算参考坐标和归一化权重 |
+| stacking/recipe.py | 校验堆叠参数、读取有版本号的 TOML 配方 |
+| web/cache.py | 管理本机单批次临时文件、分析结果和过期清理 |
 | stacking/registration.py | 最高分帧作参考。Astroalign 初配后，按互为最近邻的星点迭代拟合旋转和平移。至少 6 对星点且匹配数达到较小候选集的 20%，最终 RMS 小于 0.8 像素。跳过失败帧 |
 | stacking/integration.py | 按通道将各帧的背景中位数平移至参考值，逆映射采样，剔除异常并按每像素有效权重合成。时间维度的 RGB 分块上限 64 MiB，另需单帧分析、统计临时数组与合成图内存 |
 | stacking/export.py | 写入浮点 FITS 及两张计数图 |
@@ -110,7 +139,7 @@ mean 是等权平均，weighted 按亮度残差噪声估计的逆方差加权。
 | make lint | Ruff 检查和 JavaScript 语法检查 |
 | make test | Python 单元与集成测试，以及 Node.js 预览测试 |
 | make test-ui | 运行本机与静态页面的浏览器测试 |
-| make benchmark | 使用 12 张模拟 RGB 帧比较平均和加权剔除。附加 BENCH_ARGS=--full 使用 6 张 2160 × 3840 模拟 Bayer 帧。峰值内存为进程累计高水位 |
+| make benchmark | 使用 12 张模拟 RGB 帧共用一次分析，比较平均和加权剔除。附加 BENCH_ARGS=--full 使用 6 张 2160 × 3840 模拟 Bayer 帧。峰值内存为进程累计高水位 |
 | make build | 隔离构建 wheel、源码包并用 Twine 检查 |
 | make check | 执行静态检查、测试和构建 |
 | make clean | 清理构建产物，保留虚拟环境和照片 |

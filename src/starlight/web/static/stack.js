@@ -3,21 +3,30 @@
 function createStackWorkspace() {
   const headers = { "X-Starlight": "1" };
   let frames = [],
+    url = null,
     master = null,
     report = null,
-    busy = false;
-  const controls = [
-    "chooseFrames",
-    "batchDrop",
-    "frames",
-    "allFrames",
-    "stackMethod",
-    "stackKeep",
-    "stackSigma",
-  ];
+    busy = false,
+    analyzed = false;
+  let revision = 0,
+    pending,
+    previews = Promise.resolve();
+  const fields = {
+    method: "stackMethod",
+    keep: "stackKeep",
+    sigma: "stackSigma",
+    tile: "stackTile",
+    min_stars: "minStars",
+    max_fwhm: "maxFwhm",
+    max_eccentricity: "maxEcc",
+    max_rms: "maxRms",
+    reference: "reference",
+    iterations: "iterations",
+  };
   const progress = $("stackProgress"),
     message = $("stackMessage");
   const stages = {
+    ready: "已完成测量",
     waiting: "等待本机接收",
     failed: "处理失败",
     upload: "正在读取单帧",
@@ -38,90 +47,161 @@ function createStackWorkspace() {
     message.classList.toggle("error", error);
   }
   function update() {
-    const checked = frames.filter((f) => f.check.checked);
+    const usable = frames.filter((f) => f.available);
+    const count = usable.filter((f) => f.check.checked).length;
     $("batchSize").textContent = frames.length
-      ? checked.length +
-        " / " +
-        frames.length +
+      ? frames.length +
         " 帧 · " +
-        (checked.reduce((n, f) => n + f.file.size, 0) / 1048576).toFixed(1) +
+        (frames.reduce((s, f) => s + f.file.size, 0) / 1048576).toFixed(1) +
         " MiB"
       : "尚未导入";
-    $("allFrames").checked = checked.length === frames.length;
-    $("allFrames").indeterminate =
-      checked.length > 0 && checked.length < frames.length;
-    $("runStack").disabled = busy || checked.length < 2;
-    for (const key of controls) $(key).disabled = busy;
-    for (const row of frames) row.check.disabled = busy;
-    $("developTab").disabled = busy;
+    $("batchDrop").hidden = frames.length > 0;
+    $("frameList").hidden = $("clearFrames").hidden = !frames.length;
+    $("allFrames").checked = count === usable.length;
+    $("allFrames").indeterminate = count > 0 && count < usable.length;
+    $("runStack").disabled = busy || !report || report.accepted < 2;
+    $("analyzeFrames").hidden = analyzed;
+    $("analyzeFrames").disabled = busy || !frames.length;
+    $("stackSettings").hidden = !analyzed;
+    $("quality").hidden = !analyzed;
+    $("qualityPlots").inert = !report;
+    $("qualityPlots").style.opacity = report ? "1" : "0.32";
+    for (const key of [
+      "chooseFrames",
+      "clearFrames",
+      "batchDrop",
+      "frames",
+      "developTab",
+      ...Object.values(fields),
+    ])
+      $(key).disabled = busy;
+    $("iterations").disabled = busy || $("stackSigma").value === "0";
+    $("allFrames").disabled = busy || !analyzed;
+    for (const row of frames)
+      row.check.disabled = busy || !analyzed || !row.available;
     $("drop").disabled = busy || loading;
     progress.hidden = !busy;
-    $("stackActions").hidden = !master;
-    $("stackResult").hidden = !report;
-    $("saveReport").disabled = !report;
+    $("stackActions").hidden = $("stackResult").hidden = !master;
   }
-  function clearResult() {
-    master = report = null;
-    for (const f of frames)
-      for (const cell of f.cells) {
-        cell.textContent = "—";
-        cell.className = "";
-      }
+  function release() {
+    if (url)
+      fetch(url, { method: "DELETE", headers, keepalive: true }).catch(
+        () => {},
+      );
+    url = null;
+  }
+  function reset() {
+    revision++;
+    clearTimeout(pending);
+    release();
+    frames = [];
+    report = master = null;
+    analyzed = false;
+    $("frameRows").replaceChildren();
+    $("reference").length = 1;
+    for (const id of Object.values(fields)) {
+      const el = $(id);
+      if (el.tagName === "SELECT")
+        el.selectedIndex = Math.max(
+          0,
+          Array.from(el.options).findIndex((o) => o.defaultSelected),
+        );
+      else el.value = el.defaultValue;
+    }
+    status("选择 2 至 512 张，合计小于 12 GiB。仅在本机临时处理。");
     update();
-    status("请勾选至少两帧，确认参数后开始堆叠。");
   }
   function importFiles(files) {
     if (busy || loading) return;
     show(true);
+    const list = Array.from(files);
     if (
-      files.length < 2 ||
-      files.length > 512 ||
-      Array.from(files).reduce((s, f) => s + f.size, 0) >= 12 * 1024 ** 3
+      list.length < 2 ||
+      list.length > 512 ||
+      list.reduce((s, f) => s + f.size, 0) >= 12 * 1024 ** 3
     ) {
       status("请选择 2 至 512 张单帧，合计小于 12 GiB。", true);
       return;
     }
-    const rows = $("frameRows");
-    rows.replaceChildren();
-    frames = Array.from(files, (file) => {
-      const row = rows.insertRow(),
+    reset();
+    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    frames = list.map((file, i) => {
+      const row = $("frameRows").insertRow(),
         check = document.createElement("input");
       check.type = "checkbox";
       check.checked = true;
-      check.onchange = clearResult;
+      check.onchange = changed;
       check.setAttribute("aria-label", file.name);
       row.insertCell().append(check);
       const name = row.insertCell();
-      name.textContent = file.name;
+      name.textContent = i + 1 + " · " + file.name;
       name.title = file.name;
       return {
         file,
         check,
-        cells: Array.from({ length: 6 }, () => row.insertCell()),
+        available: true,
+        cells: Array.from({ length: 8 }, () => row.insertCell()),
       };
     });
-    $("batchDrop").hidden = true;
-    $("frameList").hidden = false;
-    clearResult();
+    status("先分析全部单帧，再按质量挑选。本机缓存闲置 30 分钟自动清理。");
+    update();
   }
-  function present(data, selected) {
-    report = data.report;
-    for (const m of report.frames) {
-      const row = selected[m.index - 1];
-      const reference = m.index === report.reference;
+  function showPlan(data) {
+    report = data;
+    for (const m of data.frames) {
+      const row = frames[m.index - 1];
       const values = [
+        m.reason || (m.index === data.reference ? "合成参考" : "入选"),
+        m.score.toFixed(3),
         m.stars,
         m.fwhm.toFixed(2),
+        m.eccentricity.toFixed(3),
         m.noise.toFixed(2),
-        reference || m.reason ? "—" : m.rms.toFixed(3),
+        !m.available
+          ? "—"
+          : m.index === data.registration_reference
+            ? "基准"
+            : m.rms.toFixed(3),
         (100 * m.weight).toFixed(2) + "%",
-        m.reason || (reference ? "参考帧" : "纳入"),
       ];
       row.cells.forEach((c, i) => (c.textContent = values[i]));
-      row.cells[5].className = m.reason ? "skip" : "ok";
+      row.cells[0].className = m.reason ? "skip" : "ok";
     }
+    $("forecast").textContent =
+      "入选 " +
+      data.accepted +
+      " / " +
+      frames.length +
+      " 帧 · " +
+      data.seconds.toFixed(1) +
+      " 秒";
+    $("registered").textContent =
+      "配准基准 #" +
+      data.registration_reference +
+      " · 合成参考 " +
+      (data.reference ? "#" + data.reference : "—");
+    $("clipping").textContent = !data.options.sigma
+      ? "已关闭异常值剔除。"
+      : data.clipping_active
+        ? "每个位置至少 5 帧才执行剔除。"
+        : "不足 5 帧，本次不执行异常值剔除。";
+    drawQuality(data, (i) => {
+      const row = frames[i].check.closest("tr");
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    });
+    status(
+      data.accepted < 2
+        ? "请保留至少两帧。"
+        : "可调整选帧和权重，无需重复上传。",
+      data.accepted < 2,
+    );
+  }
+  function present(data) {
+    showPlan(data.report);
     $("stackStats").textContent =
-      `已合成 ${report.accepted} / ${selected.length} 帧 · ${report.seconds.toFixed(1)} 秒 · ${report.format}`;
+      `已合成 ${report.accepted} / ${frames.length} 帧 · ${report.seconds.toFixed(1)} 秒 · ${report.format}`;
     const t = report.timing;
     $("stackTiming").textContent =
       `测量 ${t.measure.toFixed(1)}s · 配准 ${t.register.toFixed(1)}s · 合成 ${t.integrate.toFixed(1)}s · ${report.clipping_active ? "剔除 " + report.rejected.toLocaleString() + " 个样本" : "未执行剔除"}`;
@@ -140,24 +220,97 @@ function createStackWorkspace() {
         "未额外扣暗场。请保存合成图或进入暗房。",
     );
   }
+  function parameters() {
+    return {
+      indices: frames.flatMap((f, i) => (f.check.checked ? [i + 1] : [])),
+      stack: Object.fromEntries(
+        Object.entries(fields).map(([key, id]) => [
+          key,
+          key === "method" ? $(id).value : Number($(id).value),
+        ]),
+      ),
+    };
+  }
+  async function submit(action, form) {
+    const response = await fetch(url + "/" + action, {
+      method: "POST",
+      headers: form
+        ? headers
+        : { ...headers, "Content-Type": "application/json" },
+      body: form || JSON.stringify(parameters()),
+    });
+    if (!response.ok) {
+      const message =
+        response.status === 413
+          ? "文件数量或容量超限"
+          : response.status >= 500
+            ? "本机处理失败，请查看终端"
+            : await response.text();
+      throw Object.assign(new Error(message), {
+        expired: response.status === 410,
+      });
+    }
+    return response;
+  }
+  function failure(e) {
+    if (e.expired) {
+      analyzed = false;
+      report = null;
+      for (const f of frames)
+        for (const cell of f.cells) cell.textContent = "—";
+    }
+    status(e.message, true);
+  }
+  function changed() {
+    master = report = null;
+    const ticket = ++revision;
+    clearTimeout(pending);
+    update();
+    $("forecast").textContent = "等待确认筛选条件";
+    $("registered").textContent =
+      $("plotHint").textContent =
+      $("clipping").textContent =
+        "";
+    for (const f of frames) {
+      f.cells[0].textContent = f.cells[7].textContent = "—";
+      f.cells[0].className = "";
+    }
+    if (Object.values(fields).some((id) => !$(id).validity.valid)) {
+      status("请检查高级筛选中的数字范围。", true);
+      return;
+    }
+    status("正在更新选帧…");
+    pending = setTimeout(() => {
+      previews = previews.then(async () => {
+        if (ticket !== revision) return;
+        try {
+          const data = await (await submit("preview")).json();
+          if (ticket === revision) showPlan(data);
+        } catch (e) {
+          if (ticket === revision) failure(e);
+        }
+        if (ticket === revision) update();
+      });
+    }, 100);
+  }
   async function run() {
     if (loading || busy) return;
-    const selected = frames.filter((f) => f.check.checked);
-    const url = "/stack/" + crypto.randomUUID();
-    const getStatus = async () => (await fetch(url, { headers })).json();
-    const form = new FormData();
-    for (const item of selected) form.append("frames", item.file);
-    const args = new URLSearchParams({
-      method: $("stackMethod").value,
-      sigma: $("stackSigma").value,
-      keep: $("stackKeep").value,
-    });
     busy = true;
-    clearResult();
+    master = null;
+    update();
     progress.removeAttribute("value");
-    status("正在导入…");
+    let form;
+    if (!analyzed) {
+      url = "/stack/" + crypto.randomUUID();
+      form = new FormData();
+      for (const f of frames) form.append("frames", f.file);
+    }
+    status(form ? "正在读取单帧…" : "正在合成…");
+    const endpoint = url;
+    const getStatus = async () => (await fetch(endpoint, { headers })).json();
     let stopped = false;
     async function poll() {
+      if (stopped) return;
       try {
         const p = await getStatus();
         if (stopped) return;
@@ -165,43 +318,86 @@ function createStackWorkspace() {
           stages[p.stage] + (p.total ? " · " + p.done + " / " + p.total : ""),
         );
         if (p.total) progress.value = p.done / p.total;
-        else progress.removeAttribute("value");
       } catch {
-        /* The upload response is authoritative. */
+        /* The final response is authoritative. */
       }
       if (!stopped) setTimeout(poll, 600);
     }
-    setTimeout(() => {
-      if (!stopped) poll();
-    }, 350);
+    setTimeout(poll, 350);
     try {
-      const response = await fetch(url + "?" + args, {
-        method: "POST",
-        headers,
-        body: form,
-      });
-      if (!response.ok)
-        throw Error(
-          response.status === 413
-            ? "文件数量或容量超限"
-            : response.status >= 500
-              ? "本机堆叠失败，请查看终端"
-              : await response.text(),
-        );
-      master = new File([await response.blob()], "starleaf-master.fits", {
-        type: "application/fits",
-      });
-      stopped = true;
-      const result = await getStatus();
-      if (!result.report) throw Error("合成图已就绪，质量报告不可用。");
-      present(result, selected);
+      const response = await submit(form ? "analyze" : "integrate", form);
+      if (form) {
+        const data = await response.json();
+        analyzed = true;
+        const previousReference = $("reference").value;
+        $("reference").length = 1;
+        for (const m of data.frames) {
+          const f = frames[m.index - 1];
+          f.available = m.available;
+          if (!m.available) f.check.checked = false;
+          else
+            $("reference").add(
+              new Option("#" + m.index + " · " + f.file.name, m.index),
+            );
+        }
+        if (previousReference !== "0") {
+          if (!data.frames[Number(previousReference) - 1]?.available) {
+            $("reference").add(
+              new Option(
+                "#" + previousReference + " · 已失效",
+                previousReference,
+              ),
+            );
+          }
+          $("reference").value = previousReference;
+        }
+        showPlan(data);
+        // An expired session can be rebuilt with the current filters.
+        if (
+          parameters().indices.length !==
+            data.frames.filter((m) => m.available).length ||
+          Object.entries(parameters().stack).some(
+            ([k, v]) => v !== (data.options[k] ?? 0),
+          )
+        )
+          changed();
+      } else {
+        const blob = await response.blob();
+        const result = await getStatus();
+        if (!result.report) throw Error("未获取到匹配的合成报告，请重试。");
+        master = new File([blob], "starleaf-master.fits", {
+          type: "application/fits",
+        });
+        master.recipe = {
+          version: 1,
+          digest: result.report.digest,
+          ...parameters(),
+        };
+        present(result);
+      }
     } catch (e) {
-      status(e.message, true);
+      failure(e);
     } finally {
       stopped = true;
       busy = false;
       update();
     }
+  }
+  function saveRecipe(input, render) {
+    const { version, digest, indices, stack } = input.recipe;
+    const lines = (obj) =>
+      Object.entries(obj).map(([k, v]) => k + " = " + JSON.stringify(v));
+    const text = [
+      ...lines({ version, digest, indices }),
+      "",
+      "[stack]",
+      ...lines(stack),
+    ];
+    if (render) text.push("", "[render]", ...lines(render));
+    download(
+      new Blob([text.join("\n") + "\n"], { type: "application/toml" }),
+      "starleaf-recipe.toml",
+    );
   }
   $("workspaces").hidden = $("batchGuide").hidden = false;
   $("fileHint").textContent = "RGB 16 位或浮点 32 位 · 最大 192 MiB";
@@ -216,22 +412,32 @@ function createStackWorkspace() {
     e.target.value = "";
   };
   $("allFrames").onchange = (e) => {
-    frames.forEach((f) => (f.check.checked = e.target.checked));
-    clearResult();
+    for (const f of frames) f.check.checked = f.available && e.target.checked;
+    changed();
   };
-  for (const key of ["stackKeep", "stackMethod", "stackSigma"])
-    $(key).onchange = clearResult;
-  $("runStack").onclick = run;
+  for (const id of Object.values(fields)) $(id).oninput = changed;
+  $("analyzeFrames").onclick = $("runStack").onclick = run;
+  $("clearFrames").onclick = reset;
   $("saveMaster").onclick = () => download(master, master.name);
   $("saveReport").onclick = () =>
     download(
       new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
       "starleaf-report.json",
     );
+  $("saveRecipe").onclick = () => saveRecipe(master);
+  $("fullRecipe").onclick = () =>
+    saveRecipe(file, {
+      preset: $("preset").value,
+      view: $("crop").value,
+      ...options(),
+    });
   $("openMaster").onclick = () => {
     show(false);
     load(master);
   };
+  window.addEventListener("pagehide", (e) => {
+    if (!e.persisted) release();
+  });
   return {
     importFiles,
     get busy() {

@@ -18,6 +18,7 @@ from werkzeug.serving import make_server
 
 from starlight.config import Settings
 from starlight.pipeline import process
+from starlight.stacking.cli import main as stack_cli
 from starlight.web import STATIC, app
 
 
@@ -76,11 +77,29 @@ class Studio(TestCase):
         page.locator("#stackTab").click()
         with tempfile.TemporaryDirectory() as root:
             files = lights(Path(root), 7, bayer=True)
-            page.locator("#frames").set_input_files(files)
+            page.locator("#frames").set_input_files(files[::-1])
             expect(page.locator("#frameRows tr")).to_have_count(7)
+            expect(page.locator("#frameRows input").first).to_be_disabled()
+            page.locator("#analyzeFrames").click()
+            expect(page.locator("#forecast")).to_contain_text("7 / 7", timeout=30000)
+            expect(page.locator("#qualityPlots canvas")).to_have_count(6)
+            expect(page.locator("#stackResult")).to_be_hidden()
             page.locator("#frameRows input").first.uncheck()
+            expect(page.locator("#forecast")).to_contain_text("60.0 秒")
+            page.locator("#stackKeep").select_option(".5")
+            expect(page.locator("#forecast")).to_contain_text("3 / 7")
+            expect(page.locator("#clipping")).to_contain_text("不足 5 帧")
+            page.locator("#stackKeep").select_option("1")
+            page.locator("#stackSettings summary").click()
+            page.locator("#minStars").fill("99999")
+            expect(page.locator("#forecast")).to_contain_text("0 / 7")
+            expect(page.locator("#runStack")).to_be_disabled()
+            page.locator("#minStars").fill("0")
+            page.locator("#reference").select_option("3")
+            expect(page.locator("#registered")).to_contain_text("合成参考 #3")
+            expect(page.locator("#forecast")).to_contain_text("6 / 7")
             page.locator("#runStack").click()
-            expect(page.locator("#stackStats")).to_contain_text("6 / 6", timeout=30000)
+            expect(page.locator("#stackStats")).to_contain_text("6 / 7", timeout=30000)
             expect(page.locator("#stackActions")).to_be_visible()
             for width in [1280, 360]:
                 page.set_viewport_size({"width": width, "height": 850})
@@ -90,15 +109,44 @@ class Studio(TestCase):
             with page.expect_download() as event:
                 page.locator("#saveMaster").click()
             self.assertEqual(fits.getheader(event.value.path())["STACKCNT"], 6)
+            master = fits.getdata(event.value.path())
             page.locator("#openMaster").click()
             expect(page.locator("#save")).to_be_enabled(timeout=20000)
             expect(page.locator("#metadata")).to_contain_text("6 帧")
             expect(page.locator("#metadata")).to_contain_text("32 位浮点")
+            page.locator("#stars").fill("0.5")
+            expect(page.locator("#fullRecipe")).to_be_disabled()
+            page.locator("#apply").click()
+            expect(page.locator("#fullRecipe")).to_be_enabled(timeout=15000)
+            with page.expect_download() as event:
+                page.locator("#fullRecipe").click()
+            recipe = event.value.path()
+            with page.expect_download() as event:
+                page.locator("#save").click()
+            png_path = Path(root) / "out" / "replay.png"
+            path = png_path.with_suffix(".fits")
+            stack_cli(
+                [root, "-o", str(path), "--recipe", str(recipe), "--png", str(png_path)]
+            )
+            np.testing.assert_array_equal(fits.getdata(path), master)
+            self.assertEqual(png_path.read_bytes(), event.value.path().read_bytes())
             page.locator("#stackTab").click()
             page.locator("#stackMethod").select_option("mean")
             expect(page.locator("#stackActions")).to_be_hidden()
+            page.locator("#runStack").click()
+            expect(page.locator("#stackActions")).to_be_visible(timeout=15000)
+            cache = app.extensions["stack_cache"]
+            cache.timer.function()
+            page.locator("#stackMethod").select_option("weighted")
+            expect(page.locator("#analyzeFrames")).to_be_visible()
+            page.locator("#analyzeFrames").click()
+            expect(page.locator("#forecast")).to_contain_text("6 / 7", timeout=20000)
+            expect(page.locator("#registered")).to_contain_text("合成参考 #3")
+            page.locator("#clearFrames").click()
+            expect(page.locator("#batchDrop")).to_be_visible()
         self.assertFalse(failures)
-        self.assertEqual(sum(m == "POST" and "/stack/" in u for m, u in requests), 1)
+        self.assertEqual(sum(u.endswith("/analyze") for m, u in requests), 2)
+        self.assertEqual(sum(u.endswith("/integrate") for m, u in requests), 2)
 
     def exercise(self, site, native):
         page, failures, requests = self.open_workspace(site, native)

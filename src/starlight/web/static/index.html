@@ -12,6 +12,7 @@
     <script defer src="viewer.js"></script>
     <script defer src="native.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="stack-charts.js"></script>
     <script defer src="stack.js"></script>
     <link rel="stylesheet" href="stack.css" />
   </head>
@@ -71,7 +72,8 @@
         <div class="bar">
           <h2>观测序列</h2>
           <span id="batchSize">尚未导入</span>
-          <button id="chooseFrames">选择单帧</button>
+          <button id="clearFrames" hidden>清空</button
+          ><button id="chooseFrames">选择单帧</button>
           <input
             type="file"
             id="frames"
@@ -87,6 +89,16 @@
             >支持 RGB 或带 BAYERPAT 的 16 位亮场<br />请使用同一目标、滤镜和曝光时间</small
           >
         </button>
+        <section id="quality" hidden>
+          <div class="qualityHead">
+            <strong id="forecast" role="status"></strong
+            ><small id="registered"></small>
+          </div>
+          <div id="qualityPlots"></div>
+          <small id="plotHint"
+            >按文件顺序显示 · 悬停查看数值，点击趋势图定位单帧</small
+          >
+        </section>
         <div id="frameList" hidden>
           <table>
             <thead>
@@ -100,12 +112,14 @@
                   />
                 </th>
                 <th>文件</th>
+                <th>状态</th>
+                <th>评分</th>
                 <th>星点</th>
                 <th>FWHM</th>
+                <th>偏心率</th>
                 <th>噪声 σ</th>
                 <th>配准 RMS</th>
                 <th>权重</th>
-                <th>状态</th>
               </tr>
             </thead>
             <tbody id="frameRows"></tbody>
@@ -130,29 +144,98 @@
         <h2>
           <svg><use href="#tune" /></svg>堆叠设置
         </h2>
-        <label
-          >合成方式<select id="stackMethod">
-            <option value="weighted">逆方差加权</option>
-            <option value="mean">等权平均</option>
-          </select></label
-        >
-        <label
-          >保留质量排名<select id="stackKeep">
-            <option value="1">全部可用帧</option>
-            <option value=".8">前 80%</option>
-            <option value=".5">前 50%</option>
-          </select></label
-        >
-        <label
-          >异常值剔除<select id="stackSigma">
-            <option value="4">4 σ</option>
-            <option value="3">3 σ</option>
-            <option value="5">5 σ</option>
-            <option value="0">关闭</option>
-          </select></label
-        >
-        <p>每个位置至少 5 帧才执行剔除。按文件头核对校准标记，不额外扣暗场。</p>
-        <button id="runStack" disabled>开始堆叠</button>
+        <button id="analyzeFrames" disabled>分析并配准</button>
+        <div id="stackSettings" hidden>
+          <label
+            >合成方式<select id="stackMethod">
+              <option value="weighted">逆方差加权</option>
+              <option value="mean">等权平均</option>
+            </select></label
+          >
+          <label
+            >保留质量排名<select id="stackKeep">
+              <option value="1">全部可用帧</option>
+              <option value=".9">前 90%</option>
+              <option value=".8">前 80%</option>
+              <option value=".5">前 50%</option>
+            </select></label
+          >
+          <label
+            >异常值剔除<select id="stackSigma">
+              <option value="4">4 σ</option>
+              <option value="3">3 σ</option>
+              <option value="5">5 σ</option>
+              <option value="0">关闭</option>
+            </select></label
+          >
+          <details>
+            <summary>高级筛选与合成</summary>
+            <label
+              >最少星点数<input
+                type="number"
+                required
+                id="minStars"
+                min="0"
+                max="1000000"
+                value="0"
+            /></label>
+            <label
+              >最大 FWHM · px<input
+                type="number"
+                required
+                id="maxFwhm"
+                min="0"
+                max="100"
+                step="any"
+                value="0"
+            /></label>
+            <label
+              >最大偏心率<input
+                type="number"
+                required
+                id="maxEcc"
+                min="0"
+                max="1"
+                step="any"
+                value="0"
+            /></label>
+            <label
+              >最大 RMS · px<input
+                type="number"
+                required
+                id="maxRms"
+                min="0"
+                max="0.8"
+                step="any"
+                value="0"
+            /></label>
+            <small>0 表示不限。先筛选，再按评分保留，至少需两帧。</small>
+            <label
+              >合成参考帧<select id="reference">
+                <option value="0">自动 · 最高分</option>
+              </select></label
+            >
+            <small>手选参考帧需通过筛选，占一个名额。配准基准始终不变。</small>
+            <label
+              >剔除迭代上限<input
+                id="iterations"
+                type="number"
+                required
+                min="1"
+                max="10"
+                value="3"
+            /></label>
+            <label
+              >分块边长上限<select id="stackTile">
+                <option>128</option>
+                <option selected>256</option>
+                <option>512</option>
+              </select></label
+            >
+          </details>
+          <p id="clipping"></p>
+          <button id="runStack" disabled>开始堆叠</button>
+        </div>
         <progress id="stackProgress" aria-label="处理进度" hidden></progress>
         <p id="stackMessage" role="status">
           选择 2 至 512 张，合计小于 12 GiB。仅在本机临时处理。
@@ -160,7 +243,8 @@
         <div id="stackActions" hidden>
           <button id="openMaster">进入暗房 →</button>
           <button id="saveMaster">下载 Master FITS</button>
-          <button id="saveReport">导出质量报告 JSON</button>
+          <button id="saveReport">导出质量报告 JSON</button
+          ><button id="saveRecipe">导出堆叠配方 TOML</button>
         </div>
       </aside>
     </section>
@@ -284,7 +368,8 @@
             <button id="quick" hidden>保存预览 PNG</button
             ><button id="config" disabled>导出参数 .toml</button>
           </div>
-          <small id="note"></small>
+          <button id="fullRecipe" hidden>导出堆叠与调色配方 TOML</button
+          ><small id="note"></small>
         </div>
       </aside>
     </main>
@@ -293,7 +378,9 @@
       <div id="batchGuide" hidden>
         <h2>从多张单帧开始</h2>
         <p>
-          在「单帧堆叠」导入同一组亮场，勾选要参与分析的帧。配准会自动选参考帧。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
+          在「单帧堆叠」导入同一组亮场，点击「分析并配准」。看趋势图，勾选想保留的帧，再开始堆叠。修改筛选与权重可复用分析结果。清空或重新分析会移除旧缓存，闲置
+          30
+          分钟自动释放。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
           FITS 或进入暗房调色。
         </p>
       </div>

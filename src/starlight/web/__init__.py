@@ -6,6 +6,7 @@ from threading import Lock
 
 from flask import Flask
 
+from .cache import BatchCache
 from .routes import studio
 from .stacking import batch
 
@@ -20,6 +21,9 @@ def create_app() -> Flask:
         TRUSTED_HOSTS=["127.0.0.1", "localhost"],
     )
     application.extensions["render_lock"] = Lock()
+    application.extensions["stack_cache"] = BatchCache(
+        application.extensions["render_lock"]
+    )
     application.register_blueprint(studio)
     application.register_blueprint(batch)
     return application

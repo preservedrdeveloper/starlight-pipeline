@@ -171,3 +171,145 @@ figcaption {
     max-height: 250px;
   }
 }
+#clearFrames {
+  margin-left: auto;
+}
+#clearFrames:not([hidden]) + #chooseFrames {
+  margin-left: 0;
+}
+#analyzeFrames {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+#stackPanel #analyzeFrames:hover:enabled,
+#stackPanel #runStack:hover:enabled,
+#stackPanel #openMaster:hover:enabled {
+  background: var(--accent-hover);
+  color: var(--bg);
+}
+#stackPanel details {
+  border-block: 1px solid var(--edge);
+  padding: 12px 0;
+}
+#stackPanel summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+#stackPanel input[type="number"] {
+  width: 92px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid #414756;
+  color: inherit;
+  background: var(--bg);
+}
+#frameList tr:focus-within {
+  background: #29251b;
+}
+#frameList th {
+  z-index: 1;
+}
+#frameList td,
+#frameList th {
+  padding: 8px 7px;
+}
+#frameList td:nth-child(2) {
+  max-width: 158px;
+}
+#frameList input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+#quality {
+  margin: 0 0 13px;
+}
+.qualityHead {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+#forecast {
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#qualityPlots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 7px;
+}
+#qualityPlots figure {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  margin: 0;
+  padding: 9px 12px;
+}
+#qualityPlots figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px;
+  color: var(--text);
+}
+#qualityPlots span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#qualityPlots canvas {
+  display: block;
+  width: 100%;
+  height: 60px;
+  margin-top: 4px;
+  cursor: crosshair;
+}
+#stackPanel .bar {
+  flex-wrap: wrap;
+}
+#stackPanel aside {
+  width: 100%;
+}
+#stackPanel #clipping {
+  margin: 12px 0 0;
+}
+#fullRecipe {
+  font-size: 13px;
+  margin-top: 9px;
+  color: var(--accent);
+}
+@media (max-width: 1100px) {
+  #qualityPlots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 550px) {
+  #qualityPlots figure {
+    padding: 6px 8px;
+  }
+  #qualityPlots figcaption {
+    display: grid;
+    gap: 0;
+    line-height: 1.4;
+  }
+  #qualityPlots canvas {
+    height: 40px;
+  }
+  #batchSize {
+    order: 4;
+    flex-basis: 100%;
+  }
+  #stackPanel .bar {
+    gap: 8px;
+  }
+  #stackPanel .bar button:not(#batchDrop) {
+    padding: 6px 10px;
+  }
+}

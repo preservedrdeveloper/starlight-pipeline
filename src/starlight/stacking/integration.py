@@ -46,7 +46,7 @@ def sample(candidate, x, y, w, h):
     )
 
 
-def combine(tile, weights, sigma, noise_floor=0.0):
+def combine(tile, weights, sigma, noise_floor=0.0, iterations=3):
     """Clip across time. Reject all three channels for a contaminated sample."""
     valid = np.isfinite(tile[:, 0])
     before = valid.sum(axis=0, dtype=np.uint16)
@@ -60,7 +60,7 @@ def combine(tile, weights, sigma, noise_floor=0.0):
                 series,
                 sigma=sigma,
                 axis=0,
-                maxiters=3,
+                maxiters=iterations,
                 stdfunc="mad_std",
                 return_bounds=True,
             )
@@ -82,15 +82,11 @@ def integrate(aligned, opts: StackOptions, progress):
     output = np.empty((3, h, w), dtype=np.float32)
     coverage = np.empty((h, w), dtype=np.uint16)
     rejected = np.empty_like(coverage)
-    weights = np.ones(len(aligned), dtype=float)
-    if opts.method == "weighted":
-        weights = np.array([c.metrics.noise**-2 for c in aligned])
-    weights /= weights.sum()
+    weights = np.array([c.metrics.weight for c in aligned])
     # Luma residuals average three channels. Use a conservative RGB floor.
     noise_floor = 1.7 * np.median([c.metrics.noise for c in aligned])
     offsets = []
-    for c, weight in zip(aligned, weights):
-        c.metrics.weight = float(weight)
+    for c in aligned:
         offsets.append(
             (np.array(ref.metrics.background) - c.metrics.background).astype("f")
         )
@@ -105,7 +101,9 @@ def integrate(aligned, opts: StackOptions, progress):
             for i, c in enumerate(aligned):
                 tile[i] = sample(c, x, y, tw, th) + offsets[i][:, None, None]
             rows, cols = np.s_[y : y + th, x : x + tw]
-            rgb, used, clipped = combine(tile, weights, opts.sigma, noise_floor)
+            rgb, used, clipped = combine(
+                tile, weights, opts.sigma, noise_floor, opts.iterations
+            )
             output[:, rows, cols] = rgb
             coverage[rows, cols] = used
             rejected[rows, cols] = clipped
