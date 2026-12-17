@@ -196,6 +196,31 @@ class Studio(TestCase):
         expect(page.locator("#developDrive")).to_be_disabled()
         self.assertFalse(failures)
 
+    def test_label_placement_avoids_nebula(self):
+        page, errors, _ = self.open_workspace(app, True)
+        results = page.evaluate("""() => {
+          const c = document.createElement("canvas");
+          c.width = c.height = 1000;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#0a0a0a";
+          ctx.fillRect(0,0,1000,1000);
+          ctx.fillStyle = "#ff5588";
+          ctx.fillRect(240,0,760,1000);
+          const light = skyBackground(c);
+          const layout = (w,x,span,unit=1) => skyLabel({
+            x, y:500, w, h:1000, unit, span, r:7, occupied:[], light
+          }).rect;
+          return [layout(1000,530,108),layout(1000,530,135,1.25),
+                  layout(320,160,110),layout(320,5,110)];
+        }""")
+        for left, _, right, _ in results[:2]:
+            self.assertGreaterEqual(left, 0)
+            self.assertLessEqual(right, 240)
+        for left, _, right, _ in results[2:]:
+            self.assertGreaterEqual(left, 0)
+            self.assertLessEqual(right, 320)
+        self.assertFalse(errors)
+
     def test_identify_offline_and_export(self):
         page, errors, requests = self.open_workspace(app, True)
         picker = page.locator("#picker")

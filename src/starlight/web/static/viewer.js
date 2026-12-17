@@ -92,6 +92,7 @@ function setView(name, data) {
     );
   Object.assign(v, {
     ready: true,
+    skyLight: null,
     stats: data.stats,
     ms: data.ms,
     range: data.range,
