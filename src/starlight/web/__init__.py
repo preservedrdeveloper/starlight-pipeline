@@ -6,6 +6,7 @@ from threading import Lock
 
 from flask import Flask
 
+from .advisor import advisor
 from .cache import BatchCache
 from .routes import studio
 from .stacking import batch
@@ -25,6 +26,8 @@ def create_app() -> Flask:
         application.extensions["render_lock"]
     )
     application.register_blueprint(studio)
+    application.extensions["advisor_lock"] = Lock()
+    application.register_blueprint(advisor)
     application.register_blueprint(batch)
     return application
 

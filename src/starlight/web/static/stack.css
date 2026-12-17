@@ -313,3 +313,101 @@ figcaption {
     padding: 6px 10px;
   }
 }
+#advisor {
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.advisorHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.advisorHead h2 {
+  margin-right: auto;
+  font-size: 15px;
+}
+#stackPanel #objective {
+  width: auto;
+}
+#advisor p {
+  margin: 9px 0 0;
+}
+#advisor details {
+  margin: 14px 0;
+  font-size: 13px;
+}
+#advisor summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+#advisor pre {
+  max-height: 260px;
+  overflow: auto;
+  background: var(--bg);
+  padding: 10px;
+}
+#diagnosisTitle,
+#interpretation strong {
+  color: #86d3b4;
+  display: block;
+  margin-top: 12px;
+}
+#findings {
+  max-height: 145px;
+  overflow: auto;
+}
+#findings p {
+  border-left: 2px solid var(--accent);
+  padding-left: 9px;
+  color: var(--text);
+}
+#trials {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 13px 0 7px;
+}
+#stackPanel #trials button {
+  padding: 9px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--bg);
+}
+#stackPanel #trials button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#trials small {
+  font-size: 12px;
+}
+#stackPanel #localAdvice {
+  color: var(--accent);
+}
+#tryKeep {
+  margin-top: 12px;
+}
+@media (max-width: 1120px) {
+  #trials {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 550px) {
+  .advisorHead h2 {
+    flex-basis: 100%;
+  }
+  #stackPanel #advisor button:not(#batchDrop) {
+    padding: 7px 8px;
+  }
+  #advisor {
+    padding: 12px;
+  }
+}
+#omitFlags {
+  margin-top: 12px;
+  color: #86d3b4;
+}

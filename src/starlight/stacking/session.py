@@ -64,7 +64,17 @@ def inspect_frame(source: Source) -> Frame:
     calibration = str(hdr.get("CALSTAT", "")).strip().upper()
     if "DARKCOR" in hdr:
         calibration += "/" + str(hdr["DARKCOR"]).upper()
-    return Frame(source, shape, offset, scale, zero, pattern, meta, calibration)
+    return Frame(
+        source,
+        shape,
+        offset,
+        scale,
+        zero,
+        pattern,
+        meta,
+        calibration,
+        date_obs=str(hdr.get("DATE-OBS", "")),
+    )
 
 
 def raw_array(frame: Frame):

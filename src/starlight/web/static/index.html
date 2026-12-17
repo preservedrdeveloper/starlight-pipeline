@@ -13,6 +13,7 @@
     <script defer src="native.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="stack-charts.js"></script>
+    <script defer src="advisor.js"></script>
     <script defer src="stack.js"></script>
     <link rel="stylesheet" href="stack.css" />
   </head>
@@ -53,7 +54,7 @@
         <span class="privacy"
           ><svg viewBox="0 0 24 24">
             <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5" /></svg
-          >仅本机处理</span
+          >图像仅在本机处理</span
         >
         <button id="help">
           <svg viewBox="0 0 24 24">
@@ -98,6 +99,45 @@
           <small id="plotHint"
             >按文件顺序显示 · 悬停查看数值，点击趋势图定位单帧</small
           >
+        </section>
+        <section id="advisor" hidden>
+          <div class="advisorHead">
+            <h2>观测诊断</h2>
+            <select id="objective" aria-label="处理目标">
+              <option value="balanced">综合平衡</option>
+              <option value="faint_nebula">保留微弱星云</option>
+              <option value="sharp_stars">优先星点锐度</option>
+            </select>
+            <button id="localAdvice">生成本地报告</button>
+          </div>
+          <p id="advisorMessage" role="status"></p>
+          <div id="diagnosis" hidden>
+            <strong id="diagnosisTitle"></strong>
+            <p id="diagnosisStats"></p>
+            <div id="findings"></div>
+            <button id="omitFlags" hidden></button>
+            <div id="trials"></div>
+            <small
+              >切换方案会清除旧合成结果，请先保存。宽度为入选单帧的 FWHM
+              中位数，合成效果需实际堆叠后比较。</small
+            >
+            <details id="reportDetails">
+              <summary>查看待发送的统计报告</summary>
+              <pre id="payload"></pre>
+            </details>
+            <div class="advisorHead">
+              <button id="exportObservation">保存报告 JSON</button>
+              <button id="askDeepSeek">发送报告给 DeepSeek 解读</button>
+            </div>
+            <p id="remoteNote"></p>
+            <div id="interpretation" hidden>
+              <strong>DeepSeek 解读 · 待验证</strong>
+              <p id="explanation"></p>
+              <small id="evidence"></small>
+              <p id="nextCheck"></p>
+              <button id="tryKeep" hidden></button>
+            </div>
+          </div>
         </section>
         <div id="frameList" hidden>
           <table>
@@ -382,6 +422,8 @@
           30
           分钟自动释放。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
           FITS 或进入暗房调色。
+          选「生成本地报告」可比较保留比例、排查异常帧。点选方案会清除当前堆叠结果，请先保存。仅点击发送按钮时才会把预览中的统计报告发给
+          DeepSeek。
         </p>
       </div>
       <h2>从一张堆栈图开始</h2>

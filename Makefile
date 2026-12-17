@@ -6,9 +6,9 @@ RUFF := $(VENV)/bin/ruff
 SRC := src tests examples
 
 .DEFAULT_GOAL := help
-.PHONY: help setup format lint test test-ui benchmark build check web clean
+.PHONY: help setup format lint test test-ui demo benchmark build check web clean
 help:
-	@echo "make setup | lint | format | test | test-ui | benchmark | build | check | web [PORT=8765] | clean"
+	@echo "make setup | lint | format | test | test-ui | demo | benchmark | build | check | web [PORT=8765] | clean"
 
 $(PY):
 	$(PYTHON) -m venv $(VENV)
@@ -38,6 +38,9 @@ $(VENV)/.ui: $(VENV)/.ready
 
 test-ui: $(VENV)/.ui
 	$(PY) tests/browser_smoke.py
+
+demo: setup
+	$(PY) tests/demo_advisor.py
 
 benchmark: setup
 	$(PY) tests/benchmark_stack.py $(BENCH_ARGS)

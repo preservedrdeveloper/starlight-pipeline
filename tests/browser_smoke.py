@@ -1,15 +1,18 @@
 """Exercise both modes with a numerical fixture. No private images or network services."""
 
+import json
 import os
 import tempfile
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
 from unittest import TestCase, main
+from unittest.mock import patch
 
 import numpy as np
 import png
 from astropy.io import fits
+from demo_advisor import sequence
 from flask import Flask
 from playwright.sync_api import expect, sync_playwright
 from stack_fixture import lights
@@ -71,6 +74,47 @@ class Studio(TestCase):
             "href", "shixing-icon.svg"
         )
         return page, failures, requests
+
+    @patch.dict(os.environ, DEEPSEEK_API_KEY="fixture-key")
+    @patch("starlight.web.advisor.interpret")
+    def test_advisor(self, remote):
+        remote.return_value = dict(
+            summary="检查星点。", check="比较保留比例。", evidence=["stars"], keep=0.8
+        )
+        page, failures, _ = self.open_workspace(app, True)
+        page.locator("#stackTab").click()
+        with tempfile.TemporaryDirectory() as root:
+            page.locator("#frames").set_input_files(sequence(Path(root)))
+            page.locator("#analyzeFrames").click()
+            expect(page.locator("#localAdvice")).to_be_visible(timeout=45000)
+            page.locator("#localAdvice").click()
+            expect(page.locator("#diagnosis")).to_be_visible()
+            remote.assert_not_called()
+            for width in [1280, 360]:
+                page.set_viewport_size({"width": width, "height": 880})
+                self.assertFalse(
+                    page.evaluate("document.documentElement.scrollWidth > innerWidth")
+                )
+            with page.expect_download() as event:
+                page.locator("#exportObservation").click()
+            data = json.loads(event.value.path().read_text())
+            self.assertEqual(data["order"], "DATE-OBS")
+            self.assertNotIn("fixture-key", page.content())
+            page.locator("#askDeepSeek").click()
+            expect(page.locator("#explanation")).to_have_text("检查星点。")
+            remote.assert_called_once_with(data, "fixture-key")
+            page.locator("#tryKeep").click()
+            expect(page.locator("#diagnosis")).to_be_hidden()
+            expect(page.locator("#stackKeep")).to_have_value(".8")
+            expect(page.locator("#runStack")).to_be_enabled()
+            page.locator("#stackKeep").select_option("1")
+            page.locator("#localAdvice").click()
+            page.locator("#omitFlags").click()
+            expect(page.locator("#forecast")).to_contain_text(
+                str(data["without_flagged"]["accepted"]) + " / 30"
+            )
+            page.locator("#clearFrames").click()
+        self.assertFalse(failures)
 
     def test_stack_to_develop(self):
         page, failures, requests = self.open_workspace(app, True)

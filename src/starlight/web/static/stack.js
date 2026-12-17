@@ -23,6 +23,22 @@ function createStackWorkspace() {
     reference: "reference",
     iterations: "iterations",
   };
+  const advisor = createAdvisor(
+    () => url,
+    parameters,
+    headers,
+    (keep, exclude = []) => {
+      if (!exclude.length && Number($("stackKeep").value) === keep) return;
+      const option = Array.from($("stackKeep").options).find(
+        (o) => Number(o.value) === keep,
+      );
+      if (option && !busy) {
+        for (const i of exclude) frames[i - 1].check.checked = false;
+        $("stackKeep").value = option.value;
+        changed();
+      }
+    },
+  );
   const progress = $("stackProgress"),
     message = $("stackMessage");
   const stages = {
@@ -64,6 +80,7 @@ function createStackWorkspace() {
     $("analyzeFrames").disabled = busy || !frames.length;
     $("stackSettings").hidden = !analyzed;
     $("quality").hidden = !analyzed;
+    advisor.sync(!!report, busy);
     $("qualityPlots").inert = !report;
     $("qualityPlots").style.opacity = report ? "1" : "0.32";
     for (const key of [

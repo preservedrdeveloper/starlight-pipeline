@@ -81,6 +81,7 @@ class Frame:
     metadata: dict
     calibration: str
     fingerprint: bytes = b""
+    date_obs: str = ""
 
 
 @dataclass
