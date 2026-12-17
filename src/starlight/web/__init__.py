@@ -1,11 +1,13 @@
 """A single Flask application serves the API and bundled studio."""
 
 import argparse
+import os
 from pathlib import Path
 from threading import Lock
 
 from flask import Flask
 
+from ..llm.providers import resolve_provider
 from .advisor import advisor
 from .cache import BatchCache
 from .drive import cloud
@@ -17,7 +19,9 @@ from .stacking import batch
 STATIC = Path(__file__).with_name("static")
 
 
-def create_app(*, config_dir: Path | None = None) -> Flask:
+def create_app(
+    *, config_dir: Path | None = None, llm_provider: str | None = None
+) -> Flask:
     application = Flask(__name__, static_folder="static", static_url_path="")
     application.config.update(
         MAX_CONTENT_LENGTH=192 * 1024**2,
@@ -26,6 +30,11 @@ def create_app(*, config_dir: Path | None = None) -> Flask:
         if config_dir is not None
         else Path.cwd() / "config",
         TRUSTED_HOSTS=["127.0.0.1", "localhost"],
+    )
+    application.extensions["llm_provider"] = resolve_provider(
+        llm_provider
+        if llm_provider is not None
+        else os.environ.get("STARLEAF_LLM_PROVIDER", "deepseek")
     )
     application.extensions["render_lock"] = Lock()
     application.extensions["stack_cache"] = BatchCache(

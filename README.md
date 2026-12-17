@@ -124,6 +124,12 @@ make web
 3. 查看标记帧和可用帧中位数，比较四个保留比例。只有当前保留 100%、标记组不超过 24 组、手选参考帧未被标记、还能留下至少两帧且能排除至少一帧时，可预览仅排除标记帧。应用预览会更新勾选或保留比例并清除旧合成结果，请先保存。它不会删除源文件，也不会启动堆叠。
 4. 有合适的本地方案时，可查看参数变化、入选帧数、曝光总秒数和入选单帧的 FWHM 中位数，点「采用本地参数」试用。网页不会根据这些数字预测成片质量。点「开始堆叠」才能验证成片效果。仅 demo 脚本针对已知的空白区域计算红通道标准差，该指标无法单独代表星云信噪比。网页端的 experiments 暂为空。
 
+## LLM Provider 扩展
+
+堆叠和配色共用一个很小的接口 `LLMProvider.generate_json(system_prompt=..., report=...)`。它只接收固定提示与经用户确认的脱敏报告，返回未受信任的 JSON；`advisor/response.py` 与对应任务 validator 始终在本地检查输出。模型不能执行工具或自行渲染。图像 pipeline 不依赖任何 provider。
+
+默认仅注册 DeepSeek。要增加其他服务，新增一个 `llm/<provider>.py` adapter，在 `llm/providers.py` 登记 ProviderSpec（名称、模型、环境变量、密钥页面、factory）。启动时用 `STARLEAF_LLM_PROVIDER=<已注册 ID> make web` 选择；后端只接受注册 ID，不允许浏览器注入服务地址。UI 自动展示当前 provider，凭据各自保存到 `config/<provider>.key`，不会跨 provider 复用。无需更改 advisor 业务逻辑、参数校验或数值渲染。当前不提供运行时多 provider 选择器；其他真实服务待新增适配器后才能使用。
+
 ## 可选的 DeepSeek 调参建议
 
 默认离线运行。运行 `make web` 后，打开右上角「AI 设置」，粘贴 DeepSeek API Key 并点击「保存到本机」。堆叠和配色建议共用这一配置。密钥保存在启动目录的 `./config/deepseek.key`（在仓库运行 make web 时即项目根目录），重启自动读取。它以明文保存在本机（新目录权限 0700、密钥文件 0600，macOS/Linux），不回显、不写入浏览器存储，整个 config/ 目录已加入 Git 忽略和构建排除列表。不要分享该目录或将其上传到云端。保存不会发起网络验证或产生 API 费用。配置文件优先于环境变量；点击「清除本机密钥」删除配置文件后恢复环境变量（如有）。仅在本机使用，勿向公网暴露带有密钥的服务。
@@ -151,7 +157,7 @@ unset key
 - 保留比例建议采用启发式规则。综合、星云、锐度模式分别要求相对全部合格帧至少保留 80%、90%、50% 的曝光，同时入选帧宽度中位数至少降低 5%、10%、3%。取满足条件的最高保留比例，否则维持全部合格帧作基线。这些阈值尚未在真实 Seestar 单帧上标定。
 - `advisor/tuning.py` 限制模型可建议的保留比例、合成方式、剔除阈值和迭代次数（1 至 5 次）。至少 8 张可用帧时，最少星点数可取第 10 百分位向下取整，最大 FWHM、偏心率和 RMS 可取第 90 百分位向上保留三位小数，或取 0 取消条件。模型不能指定参考帧、分块大小或单帧勾选。
 - 离线方案独立于模型。保留全部且目标并非微弱星云时，可根据异常类型尝试一道阈值，最多减少 20% 的入选帧。等权平均且噪声第 90 百分位超过第 10 百分位的 1.3 倍时，可建议对比逆方差加权。没有合适的对照时不显示方案。
-- `web/advisor.py` 提供同源 POST `/stack/<uuid>/advisor`。请求包含 stack、indices 和 objective，可选 balanced、faint_nebula 或 sharp_stars。首次返回报告、confirmation 和本地方案 local_trial。只有再提交匹配的 confirm 才会调用 `advisor/deepseek.py`，返回 advice 和本地核算的 trial。没有实际改动时 trial 为空。网页通过 advisor.js 展示结果。
+- `web/advisor.py` 提供同源 POST `/stack/<uuid>/advisor`。请求包含 stack、indices 和 objective，可选 balanced、faint_nebula 或 sharp_stars。首次返回报告、confirmation 和本地方案 local_trial。只有再提交匹配的 confirm 才会调用 `advisor/stack.py`，通过 `llm/` 中配置的 provider 适配器，返回 advice 和本地核算的 trial。没有实际改动时 trial 为空。网页通过 advisor.js 展示结果。
 
 ## 选帧和堆叠参数
 
@@ -298,7 +304,7 @@ Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已
 | 相册方案与校验、绘制、交互 | web/static/album.js、album-paint.js、album-ui.js |
 | 直方图、星点检测、诊断视图 | diagnostics/analysis.py、diagnostics/inspection.py |
 | Google Drive 归档与本机授权 | publishing/drive.py、publishing/auth.py、web/drive.py、web/static/drive.js |
-| 堆叠调参、统计报告与模型接口 | advisor/tuning.py、advisor/report.py、advisor/deepseek.py、web/advisor.py |
+| 堆叠调参、统计报告与模型接口 | advisor/tuning.py、advisor/report.py、advisor/stack.py、llm/、web/advisor.py |
 | Flask 应用、同源校验、请求和响应 | web/__init__.py、web/routes.py |
 | 内嵌操作界面、图像查看和统计图 | web/static/ 下的 studio.js、viewer.js、histogram.js |
 | 本机请求、浏览器轻量处理 | web/static/ 下的 native.js、worker.js、engine.js、diagnostics.js |

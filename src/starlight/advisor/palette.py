@@ -5,7 +5,8 @@ from math import hypot, isfinite
 
 from ..astrometry.catalog import TYPES
 from ..config import PALETTE_TARGETS
-from .deepseek import request_json
+from ..llm import LLMProvider
+from .response import validated_json
 
 REFERENCES = {
     "hubble_filters": {
@@ -137,5 +138,5 @@ def validate(data, report):
     return data
 
 
-def interpret_palette(report, key):
-    return request_json(report, key, PROMPT, validate)
+def interpret_palette(report, provider: LLMProvider):
+    return validated_json(report, provider, PROMPT, validate)

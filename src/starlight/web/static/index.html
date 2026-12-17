@@ -138,11 +138,11 @@
             </details>
             <div class="advisorHead">
               <button id="exportObservation">保存报告 JSON</button>
-              <button id="askDeepSeek">向 DeepSeek 请求调参建议</button>
+              <button id="askLLM">向 AI 请求调参建议</button>
             </div>
             <p id="remoteNote"></p>
             <div id="interpretation" hidden>
-              <strong>DeepSeek 调参建议 · 待验证</strong>
+              <strong>AI 调参建议 · 待验证</strong>
               <p id="explanation"></p>
               <small id="evidence"></small>
               <p id="nextCheck"></p>
@@ -502,8 +502,8 @@
           文件。建议不是光谱测量。
         </p>
         <pre id="paletteAdvisorPayload"></pre>
-        <button id="paletteAsk">确认发送给 DeepSeek</button>
-        <button id="paletteKeySetup" hidden>配置 DeepSeek</button>
+        <button id="paletteAsk">确认发送给 AI</button>
+        <button id="paletteKeySetup" hidden>配置 AI</button>
         <p id="paletteAdvisorStatus" role="status"></p>
         <section id="paletteAdviceResult" hidden>
           <strong id="paletteAdviceChoice"></strong>
@@ -628,7 +628,7 @@
         <h2 id="llmTitle">AI 设置</h2>
         <button id="llmClose" aria-label="关闭 AI 设置">×</button>
       </div>
-      <p>DeepSeek · 堆叠与配色建议共用</p>
+      <p id="llmProvider">堆叠与配色建议共用</p>
       <p id="llmStatus" role="status"></p>
       <form id="llmForm" autocomplete="off">
         <label for="llmKey">API Key</label>
@@ -639,7 +639,7 @@
           spellcheck="false"
           autocapitalize="off"
           maxlength="512"
-          placeholder="粘贴 DeepSeek API Key"
+          placeholder="粘贴 API Key"
           required
         />
         <div class="llmActions">
@@ -647,17 +647,13 @@
           <button id="llmClear" type="button" disabled>清除本机密钥</button>
         </div>
       </form>
-      <small
-        >密钥保存在本机 ./config/deepseek.key（已加入 Git
-        忽略及打包排除列表），重启仍有效。不会写入浏览器存储。清除后仍可使用环境变量
-        DEEPSEEK_API_KEY。仅确认发送报告时调用 DeepSeek（按量计费）。</small
+      <small id="llmStorage"
+        >密钥保存在本机 config/，重启仍有效。不会写入浏览器存储或
+        Git。仅确认发送报告时调用 AI（按量计费）。</small
       >
       <p id="llmMessage" role="status"></p>
-      <a
-        href="https://platform.deepseek.com/api_keys"
-        target="_blank"
-        rel="noopener noreferrer"
-        >获取 DeepSeek API Key ↗</a
+      <a id="llmKeyLink" hidden target="_blank" rel="noopener noreferrer"
+        >获取 API Key ↗</a
       >
     </dialog>
     <dialog id="guide">
@@ -690,7 +686,8 @@
           分钟自动释放。有效覆盖图越亮代表保留的帧越多，异常剔除图越亮代表剔除的样本越多。完成后可保存线性
           FITS 或进入暗房调色。
           选「生成本地报告」可比较保留比例、排查异常帧。点选方案会清除当前堆叠结果，请先保存。仅主动请求调参建议时才把统计报告发给
-          DeepSeek。采用参数只更新设置和选帧预览。点击「开始堆叠」才会由本地算法合成。
+          已配置的 AI
+          服务。采用参数只更新设置和选帧预览。点击「开始堆叠」才会由本地算法合成。
         </p>
       </div>
       <h2>从一张堆栈图开始</h2>

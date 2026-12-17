@@ -6,6 +6,17 @@ const llmSettingsUI = (() => {
   const input = $("llmKey");
   let pending = false;
   function present(status) {
+    $("llmProvider").textContent =
+      status.provider_name + " · " + status.model + " · 堆叠与配色建议共用";
+    input.placeholder = "粘贴 " + status.provider_name + " API Key";
+    $("llmStorage").textContent =
+      "密钥保存在本机 " +
+      status.key_file +
+      "（已加入 Git 忽略及打包排除列表），重启仍有效，不写入浏览器存储。清除后仍可使用环境变量 " +
+      status.key_env +
+      "。仅确认发送报告时调用 AI（按量计费）。";
+    $("llmKeyLink").href = status.key_url;
+    $("llmKeyLink").hidden = false;
     $("llmStatus").textContent =
       status.source === "file"
         ? "已配置 · 本机配置文件（尚未验证密钥有效性）"

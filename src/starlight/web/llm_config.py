@@ -1,4 +1,4 @@
-"""Write-only local DeepSeek configuration, shared by the optional advisors."""
+"""Write-only local LLM configuration, shared by the optional advisors."""
 
 import os
 from pathlib import Path
@@ -15,8 +15,12 @@ def setup_llm_config(app):
     app.register_blueprint(llm_config)
 
 
+def _spec():
+    return current_app.extensions["llm_provider"]
+
+
 def _path():
-    return Path(current_app.config["LLM_CONFIG_DIR"]) / "deepseek.key"
+    return Path(current_app.config["LLM_CONFIG_DIR"]) / _spec().key_file
 
 
 def _valid_key(key):
@@ -65,22 +69,24 @@ def _credential():
         key = _read_key(_path())
         if key:
             return key, "file"
-        key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        key = os.environ.get(_spec().key_env, "").strip()
         return key, "environment" if key else "none"
 
 
-def get_deepseek_key():
-    return _credential()[0]
+def get_llm_provider():
+    """Construct only the active adapter, with its own credential."""
+    key, _ = _credential()
+    return _spec().factory(key) if key else None
 
 
-def _status():
+def llm_status():
     key, source = _credential()
-    return dict(provider="deepseek", configured=bool(key), source=source)
+    return dict(**_spec().public(), configured=bool(key), source=source)
 
 
 @llm_config.get("/llm-config")
 def config_status():
-    return _status()
+    return llm_status()
 
 
 @llm_config.post("/llm-config")
@@ -103,4 +109,4 @@ def update_config():
             _save_key(_path(), key)
     except OSError:
         return Response("无法保存或清除本机密钥，请检查配置目录权限", 503)
-    return _status()
+    return llm_status()

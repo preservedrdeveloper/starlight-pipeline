@@ -5,9 +5,9 @@ import secrets
 from flask import Blueprint, Response, current_app, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from ..advisor.deepseek import AdvisorError
 from ..advisor.palette import interpret_palette
-from .llm_config import get_deepseek_key
+from ..llm import LLMError
+from .llm_config import get_llm_provider, llm_status
 
 palette_advisor = Blueprint("palette_advisor", __name__)
 
@@ -29,7 +29,7 @@ def issue_palette_review(report):
     return {
         "report": report,
         "confirmation": serializer().dumps(report),
-        "configured": bool(get_deepseek_key()),
+        **llm_status(),
     }
 
 
@@ -47,15 +47,15 @@ def review_palette():
         report = serializer().loads(data["confirm"], max_age=600)
     except BadSignature:
         return Response("报告已过期或不匹配，请重新生成预览", 409)
-    key = get_deepseek_key()
-    if not key:
-        return Response("请先在 AI 设置中配置 DeepSeek API Key", 503)
+    provider = get_llm_provider()
+    if provider is None:
+        return Response("请先在 AI 设置中配置 API Key", 503)
     lock = current_app.extensions["advisor_lock"]
     if not lock.acquire(blocking=False):
         return Response("已有解读请求，请稍后再试", 409)
     try:
-        return {"advice": interpret_palette(report, key)}
-    except AdvisorError as exc:
+        return {"advice": interpret_palette(report, provider)}
+    except LLMError as exc:
         return Response(str(exc), 502, mimetype="text/plain")
     finally:
         lock.release()

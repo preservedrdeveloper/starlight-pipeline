@@ -158,7 +158,7 @@ class PaletteAdvisor(unittest.TestCase):
             )
 
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-secret"})
-    @patch("starlight.advisor.deepseek.HTTPSConnection")
+    @patch("starlight.llm.deepseek.HTTPSConnection")
     def test_endpoint_confirmation_exact_payload_and_rejection(self, connection):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)

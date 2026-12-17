@@ -12,8 +12,10 @@ from uuid import uuid4
 import numpy as np
 
 from starlight.advisor import build_report
-from starlight.advisor.deepseek import AdvisorError, interpret, validate
+from starlight.advisor.stack import interpret, validate
 from starlight.advisor.tuning import evaluate, local_trial
+from starlight.llm import LLMError
+from starlight.llm.deepseek import DeepSeekProvider
 from starlight.stacking import StackOptions, preview
 from starlight.stacking.models import Analysis, Candidate, Frame, FrameMetrics
 from starlight.web import create_app
@@ -208,7 +210,7 @@ class TuningTests(TestCase):
 
 
 class ProviderTests(TestCase):
-    @patch("starlight.advisor.deepseek.HTTPSConnection")
+    @patch("starlight.llm.deepseek.HTTPSConnection")
     def test_no_redirect_no_raw_data_and_invalid_completions(self, connection):
         report = build_report(fixture())
         http = connection.return_value
@@ -227,7 +229,7 @@ class ProviderTests(TestCase):
             ).encode()
 
         respond(json.dumps(ANSWER))
-        self.assertEqual(interpret(report, "test-key"), ANSWER)
+        self.assertEqual(interpret(report, DeepSeekProvider("test-key")), ANSWER)
         connection.assert_called_once_with("api.deepseek.com", timeout=25)
         method, path, body = http.request.call_args.args
         self.assertEqual((method, path), ("POST", "/chat/completions"))
@@ -242,24 +244,24 @@ class ProviderTests(TestCase):
             json.dumps(dict(ANSWER, run="action")),
         ]:
             respond(invalid)
-            with self.assertRaises(AdvisorError):
-                interpret(report, "test-key")
+            with self.assertRaises(LLMError):
+                interpret(report, DeepSeekProvider("test-key"))
         for extra in (
             {"tool_calls": [{"name": "render"}]},
             {"function_call": {"name": "integrate"}},
         ):
             respond(json.dumps(ANSWER), **extra)
-            with self.assertRaises(AdvisorError):
-                interpret(report, "test-key")
+            with self.assertRaises(LLMError):
+                interpret(report, DeepSeekProvider("test-key"))
         respond(json.dumps(ANSWER), "length")
-        with self.assertRaises(AdvisorError):
-            interpret(report, "test-key")
+        with self.assertRaises(LLMError):
+            interpret(report, DeepSeekProvider("test-key"))
         res.status = 302
-        with self.assertRaisesRegex(AdvisorError, "302"):
-            interpret(report, "test-key")
+        with self.assertRaisesRegex(LLMError, "302"):
+            interpret(report, DeepSeekProvider("test-key"))
         http.request.side_effect = TimeoutError("test-key")
-        with self.assertRaises(AdvisorError) as err:
-            interpret(report, "test-key")
+        with self.assertRaises(LLMError) as err:
+            interpret(report, DeepSeekProvider("test-key"))
         self.assertNotIn("test-key", str(err.exception))
 
     @patch.dict(os.environ, DEEPSEEK_API_KEY="test-key")
@@ -293,7 +295,9 @@ class ProviderTests(TestCase):
             self.assertEqual(post(confirm=confirm).status_code, 409)
         remote.assert_not_called()
 
-        def reply(report, key):
+        def reply(report, provider):
+            self.assertIsInstance(provider, DeepSeekProvider)
+            self.assertEqual(provider._key, "test-key")
             self.assertEqual(report, data["report"])
             self.assertFalse(cache.lock.locked())
             return ANSWER
@@ -303,7 +307,7 @@ class ProviderTests(TestCase):
         remote.side_effect = None
         remote.return_value = dict(ANSWER, changes={"image": "png"})
         self.assertEqual(post(confirm=confirm).status_code, 422)
-        remote.side_effect = AdvisorError("offline")
+        remote.side_effect = LLMError("offline")
         self.assertEqual(post(confirm=confirm).status_code, 502)
         cache.clear()
         self.assertEqual(post().status_code, 410)

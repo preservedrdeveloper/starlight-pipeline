@@ -8,7 +8,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from starlight.web import create_app
-from starlight.web.llm_config import get_deepseek_key
+from starlight.web.llm_config import get_llm_provider
 
 HEADERS = {"X-Starlight": "1"}
 
@@ -29,13 +29,13 @@ class LLMConfigTests(TestCase):
         client = app.test_client()
         response = client.get("/llm-config")
         self.assertEqual(
-            response.json,
+            {k: response.json[k] for k in ("provider", "configured", "source")},
             {"provider": "deepseek", "configured": False, "source": "none"},
         )
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         secret = "sk-fixture-123456789"
         payload = {"action": "set", "key": secret}
-        with patch("starlight.advisor.deepseek.HTTPSConnection") as network:
+        with patch("starlight.llm.deepseek.HTTPSConnection") as network:
             response = client.post("/llm-config", json=payload, headers=HEADERS)
             network.assert_not_called()
         self.assertEqual(response.status_code, 200)
@@ -45,7 +45,7 @@ class LLMConfigTests(TestCase):
         self.assertTrue(status.json["configured"])
         self.assertNotIn(secret, status.get_data(as_text=True))
         with app.app_context():
-            self.assertEqual(get_deepseek_key(), secret)
+            self.assertEqual(get_llm_provider()._key, secret)
         self.assertEqual(self.key_path.read_text(), secret + "\n")
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(self.key_path.stat().st_mode), 0o600)
@@ -53,7 +53,7 @@ class LLMConfigTests(TestCase):
         restarted = self.app()
         self.assertTrue(restarted.test_client().get("/llm-config").json["configured"])
         with restarted.app_context():
-            self.assertEqual(get_deepseek_key(), secret)
+            self.assertEqual(get_llm_provider()._key, secret)
         self.assertFalse(
             create_app(config_dir=self.directory.parent / "other")
             .test_client()
@@ -98,7 +98,7 @@ class LLMConfigTests(TestCase):
             "file",
         )
         with app.app_context():
-            self.assertEqual(get_deepseek_key(), "session-fixture-key")
+            self.assertEqual(get_llm_provider()._key, "session-fixture-key")
         self.assertEqual(
             client.post("/llm-config", json={"action": "clear"}, headers=HEADERS).json[
                 "source"
@@ -106,7 +106,7 @@ class LLMConfigTests(TestCase):
             "environment",
         )
         with app.app_context():
-            self.assertEqual(get_deepseek_key(), "env-fixture-key")
+            self.assertEqual(get_llm_provider()._key, "env-fixture-key")
 
     @patch.dict(os.environ, {"DEEPSEEK_API_KEY": "env-fixture-key"})
     def test_failed_replacement_preserves_key_and_cleans_temp_file(self):
@@ -142,4 +142,4 @@ class LLMConfigTests(TestCase):
             app.test_client().get("/llm-config").json["source"], "environment"
         )
         with app.app_context():
-            self.assertEqual(get_deepseek_key(), "env-fixture-key")
+            self.assertEqual(get_llm_provider()._key, "env-fixture-key")

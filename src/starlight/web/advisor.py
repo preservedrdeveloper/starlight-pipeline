@@ -6,10 +6,11 @@ from hashlib import sha256
 from flask import Blueprint, Response, current_app, request
 
 from ..advisor import build_report
-from ..advisor.deepseek import AdvisorError, interpret
+from ..advisor.stack import interpret
 from ..advisor.tuning import evaluate, local_trial
+from ..llm import LLMError
 from ..stacking.recipe import parameters
-from .llm_config import get_deepseek_key
+from .llm_config import get_llm_provider, llm_status
 
 advisor = Blueprint("advisor", __name__)
 
@@ -40,30 +41,30 @@ def review(token):
     digest = sha256(
         json.dumps(report, sort_keys=True, allow_nan=False).encode()
     ).hexdigest()
-    key = get_deepseek_key()
     if confirm is None:
         return dict(
             report=report,
             confirmation=digest,
-            configured=bool(key),
+            **llm_status(),
             local_trial=local_trial(analysis, opts, indices, report),
         )
     if confirm != digest:
         return Response("报告已改变，请重新查看后再发送", 409)
-    if not key:
-        return Response("请先在 AI 设置中配置 DeepSeek API Key", 503)
+    provider = get_llm_provider()
+    if provider is None:
+        return Response("请先在 AI 设置中配置 API Key", 503)
     # Never hold the image processing lock during network I/O.
     lock = current_app.extensions["advisor_lock"]
     if not lock.acquire(blocking=False):
         return Response("已有解读请求，请稍后再试", 409)
     try:
-        advice = interpret(report, key)
+        advice = interpret(report, provider)
         try:
             trial = evaluate(analysis, opts, indices, report, advice["changes"])
         except ValueError as exc:
             return Response(str(exc), 422, mimetype="text/plain")
         return dict(advice=advice, trial=trial)
-    except AdvisorError as exc:
+    except LLMError as exc:
         return Response(str(exc), 502, mimetype="text/plain")
     finally:
         lock.release()

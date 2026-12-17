@@ -20,7 +20,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     locked = false;
   function controls() {
     $("localAdvice").disabled = waiting || locked;
-    $("askDeepSeek").disabled = waiting || locked || !snapshot?.configured;
+    $("askLLM").disabled = waiting || locked || !snapshot?.configured;
     $("omitFlags").disabled = waiting || locked;
     for (const button of document.querySelectorAll(".tuningPlan button"))
       button.disabled = waiting || locked;
@@ -131,18 +131,25 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     }
     trialView("localTrial", data.local_trial, "本地");
     $("payload").textContent = JSON.stringify(r, null, 2);
-    updateConfig(data.configured);
+    updateConfig(data);
   }
-  function updateConfig(configured) {
+  function updateConfig(status) {
+    const configured = status.configured;
     if (!snapshot) return;
     snapshot.configured = configured;
+    snapshot.provider_name = status.provider_name;
+    $("askLLM").textContent = "向 " + status.provider_name + " 请求调参建议";
     controls();
     $("remoteNote").textContent = configured
-      ? "点击发送将通过本机服务调用 DeepSeek Flash，按量计费。观测数据仅含上方报告，不含照片、坐标、文件名或原始时间。"
-      : "请在顶部 AI 设置配置 DeepSeek。仍可下载报告和比较选帧。";
+      ? "点击发送将通过本机服务调用 " +
+        status.provider_name +
+        " · " +
+        status.model +
+        "，按量计费。观测数据仅含上方报告，不含照片、坐标、文件名或原始时间。"
+      : "请在顶部 AI 设置配置 API Key。仍可下载报告和比较选帧。";
   }
   window.addEventListener("llm-config-changed", (event) =>
-    updateConfig(event.detail.configured),
+    updateConfig(event.detail),
   );
   const fieldNames = {
     keep: "保留比例",
@@ -244,7 +251,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     $("interpretation").hidden = true;
     const note = remote ? $("remoteNote") : $("advisorMessage");
     note.textContent = remote
-      ? "正在请求 DeepSeek 调参建议…"
+      ? "正在请求 " + snapshot.provider_name + " 调参建议…"
       : "正在本地比较选帧方案…";
     const body = { ...parameters(), objective: $("objective").value };
     if (remote) body.confirm = snapshot.confirmation;
@@ -275,7 +282,7 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     }
   }
   $("localAdvice").onclick = () => request(false);
-  $("askDeepSeek").onclick = () => request(true);
+  $("askLLM").onclick = () => request(true);
   $("exportObservation").onclick = () =>
     download(
       new Blob([$("payload").textContent], { type: "application/json" }),

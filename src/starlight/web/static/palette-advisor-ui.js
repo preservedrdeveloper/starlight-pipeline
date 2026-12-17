@@ -34,21 +34,28 @@ const paletteAdvisorUI = (() => {
       null,
       2,
     );
-    updateConfig(review.configured);
+    updateConfig(review);
   }
-  function updateConfig(configured) {
+  function updateConfig(status) {
+    const configured = status.configured;
     if (!snapshot) return;
     snapshot.review.configured = configured;
+    $("paletteAsk").textContent = "确认发送给 " + status.provider_name;
+    $("paletteKeySetup").textContent = "配置 " + status.provider_name;
     $("paletteKeySetup").hidden = configured;
     $("paletteAsk").disabled = waiting || !configured;
     if (!waiting)
       $("paletteAdvisorStatus").textContent = configured
-        ? "确认后才会调用 DeepSeek（按量计费）。"
-        : "请先配置 DeepSeek，也可继续使用本地配色方案。";
+        ? "确认后才会调用 " +
+          status.provider_name +
+          " · " +
+          status.model +
+          "（按量计费）。"
+        : "请先配置 " + status.provider_name + "，也可继续使用本地配色方案。";
   }
   $("paletteKeySetup").onclick = llmSettingsUI.open;
   window.addEventListener("llm-config-changed", (event) =>
-    updateConfig(event.detail.configured),
+    updateConfig(event.detail),
   );
   $("paletteAsk").onclick = async () => {
     if (waiting || !snapshot || !snapshot.review.configured) return;
