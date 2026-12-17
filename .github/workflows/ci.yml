@@ -28,4 +28,9 @@ jobs:
           pip install 'flask>=3.1,<4'
           starlight --help
           starlight-web --help
-          python -c "from starlight.web import app; assert app.test_client().get('/engine.js').status_code == 200"
+          python - <<'PY'
+          from starlight.web import app
+          client = app.test_client()
+          for asset in ("engine.js", "shixing.svg", "shixing-icon.svg"):
+              assert client.get("/" + asset).status_code == 200, asset
+          PY

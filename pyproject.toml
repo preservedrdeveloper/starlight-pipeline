@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "starlight-pipeline"
 version = "0.3.1"
-description = "Non-generative processing of stacked Seestar RGB FITS images"
+description = "Starleaf · Non-generative processing of stacked Seestar RGB FITS images"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "scipy>=1.11", "astropy>=6", "photutils>=2.2,<4", "pypng>=0.20220715.0"]
@@ -24,7 +24,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 starlight = ["*.toml"]
-"starlight.web" = ["static/*.html", "static/*.css", "static/*.js"]
+"starlight.web" = ["static/*.html", "static/*.css", "static/*.js", "static/shixing.svg", "static/shixing-icon.svg"]
 
 [tool.ruff]
 target-version = "py311"

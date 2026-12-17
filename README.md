@@ -1,4 +1,8 @@
-# Starlight Pipeline
+<img src="src/starlight/web/static/shixing-icon.svg" alt="银杏叶与星光" width="72" />
+
+# 拾星 · Starleaf
+
+拾起来自过去的光。 *Collecting light from the past.*
 
 用 Python 处理 Seestar 已堆栈的三通道 16 位 FITS，输出无损 RGB16 PNG。所有图像计算都在本地进行，使用数值滤波和亮度曲线，不调用生成模型。第一套预设复现了猎户座大星云的处理流程。
 

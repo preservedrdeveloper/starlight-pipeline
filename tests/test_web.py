@@ -39,6 +39,12 @@ class Web(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("no-store", response.cache_control)
 
+    def test_brand_assets(self):
+        for name in ("shixing.svg", "shixing-icon.svg"):
+            with self.client.get("/" + name) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "image/svg+xml")
+
     def test_matches_cli(self):
         result = self.post("?stars=0.85&stretch=6")
         self.assertEqual(result.status_code, 200)

@@ -19,6 +19,8 @@ build/
 *.jpg
 *.tif*
 *.svg
+!/src/starlight/web/static/shixing.svg
+!/src/starlight/web/static/shixing-icon.svg
 data/
 out/
 .env*

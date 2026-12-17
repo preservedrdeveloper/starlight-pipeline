@@ -26,6 +26,6 @@ app = create_app()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Local Starlight studio")
+    parser = argparse.ArgumentParser(description="拾星 · Starleaf — local FITS studio")
     parser.add_argument("--port", type=int, default=8765)
     app.run(host="127.0.0.1", port=parser.parse_args().port, debug=False)

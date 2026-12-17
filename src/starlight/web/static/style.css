@@ -2,7 +2,8 @@
   --bg: #0c0e13;
   --panel: #14171e;
   --edge: #292d36;
-  --accent: #ffae83;
+  --accent: #ffc124;
+  --accent-hover: #ffd875;
   --text: #f1f1f4;
   --muted: #a1a6b5;
   color-scheme: dark;
@@ -91,16 +92,15 @@ label,
   gap: 22px;
 }
 .brand {
-  font-size: 23px;
-  letter-spacing: -0.7px;
-  font-weight: 620;
   gap: 10px;
+  color: #fffce8;
+  font: 700 24px/1.2 "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
-.brand svg {
-  color: var(--accent);
-  width: 36px;
-  height: 36px;
-  stroke-width: 1.45;
+.brand span {
+  font: 500 0.84em/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.02em;
 }
 .tagline {
   border-left: 1px solid #393c46;
@@ -456,7 +456,7 @@ select {
   font-weight: 600;
 }
 #save:hover:not(:disabled) {
-  background: #ffc09d;
+  background: var(--accent-hover);
   color: #27160e;
 }
 .actions > div {
@@ -517,8 +517,9 @@ code {
     font-size: 20px;
     gap: 6px;
   }
-  .brand svg {
+  .brand img {
     width: 30px;
+    height: 30px;
   }
   .tagline {
     display: none;
@@ -618,7 +619,7 @@ code {
   pointer-events: none;
 }
 #apply {
-  background: #ffd0a6;
+  background: var(--accent);
   color: #27160e;
   width: 100%;
   min-height: 44px;
@@ -626,7 +627,7 @@ code {
   margin-bottom: 10px;
 }
 #apply:hover {
-  background: #ffbf87;
+  background: var(--accent-hover);
   color: #27160e;
 }
 #apply:not([hidden]) + #save {

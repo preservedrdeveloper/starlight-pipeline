@@ -59,6 +59,14 @@ class Studio(TestCase):
         page.on("pageerror", lambda error: failures.append(str(error)))
         page.on("request", lambda r: requests.append((r.method, r.url)))
         page.goto(f"http://127.0.0.1:{server.server_port}/")
+        expect(page).to_have_title("拾星 · Starleaf | 星空暗房")
+        expect(page.locator(".brand")).to_have_text("拾星 Starleaf")
+        self.assertGreater(
+            page.locator(".brand img").evaluate("el => el.naturalWidth"), 0
+        )
+        expect(page.locator('link[rel="icon"]')).to_have_attribute(
+            "href", "shixing-icon.svg"
+        )
         if not native:
             expect(page.locator("#save")).to_be_enabled(timeout=45000)
         picker = page.locator("#picker")
