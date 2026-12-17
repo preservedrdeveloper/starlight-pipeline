@@ -1,0 +1,28 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: make check
+      - name: Smoke test installed wheel
+        run: |
+          python -m pip install dist/*.whl
+          pip install 'flask>=3.1,<4'
+          starlight --help
+          starlight-web --help
+          python -c "from starlight.web import app; assert app.test_client().get('/engine.js').status_code == 200"

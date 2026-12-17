@@ -2,7 +2,37 @@
 
 用 Python 处理 Seestar 已堆栈的三通道 16 位 FITS，输出无损 RGB16 PNG。所有图像计算都在本地进行，使用数值滤波和亮度曲线，不调用生成模型。第一套预设复现了猎户座大星云的处理流程。
 
-## 安装
+## 启动星空暗房
+
+开发环境使用 Python 3.11+、Node.js 22+ 和 Make。网页无需 npm 安装依赖。在 macOS 或 Linux 上运行以下命令，首次启动会自动创建 .venv 并安装 Python 依赖。
+
+```sh
+make web
+```
+
+打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。网页限制为 96 MiB 和 1200 万像素，超出时请用 CLI。
+
+选择文件后能看到目标、尺寸、位深、文件大小和可读取的曝光信息。点缩略图查看各阶段，开启「对比原图」拖动分界线。前三步使用相同的显示曲线。缩放和平移只影响查看范围。
+
+浏览器在 Web Worker 里做快速预览。先按整数倍分箱到长边最多 1920 像素，边缘不足一格时略去余数，再做二次曲面背景拟合、保留亮点的平滑和反双曲正弦拉伸。最终预览为 8 位 PNG。预览仅用于调参，不能代表全尺寸渲染的每一个像素。导出的 TOML 可以传给命令行。
+
+本机网页的「导出 16 位 PNG」把文件送到本机 Python 进程，执行与 CLI 相同的完整流程，保留原始分辨率。使用 M42 的裁切视图时，先处理完整图像再裁切。独立静态网页只提供快速预览和参数下载，用户选择的 FITS 不会发送到网站。私有示例文件独立于代码仓库。
+
+## 构建与测试
+
+| 命令 | 用途 |
+| --- | --- |
+| make setup | 初始化开发环境 |
+| make format | 自动修复并格式化 Python 代码 |
+| make lint | Ruff 检查和 JavaScript 语法检查 |
+| make test | Python 单元与集成测试，以及 Node.js 预览测试 |
+| make build | 隔离构建 wheel、源码包并用 Twine 检查 |
+| make check | 执行静态检查、测试和构建 |
+| make clean | 清理构建产物，保留虚拟环境和照片 |
+
+Python 入口是 src/starlight/web.py，网页文件位于 src/starlight/static。engine.js 负责读取 FITS 和预览算法，worker.js 调度计算，studio.js 管理交互。增加参数时请同步更新 Settings、网页可调参数、服务端白名单和 TOML 导出，并用相同配置检查网页与 CLI 输出。
+
+## 仅安装命令行
 
 使用 Python 3.11 或更新版本。以下命令在项目根目录执行，适用于 macOS 和 Linux。
 
@@ -80,11 +110,11 @@ python examples/annotate_m42.py "$INPUT" out/detail.png out/notes.png --date 202
 ## 验证
 
 ```sh
-python -m unittest discover -s tests -v
+make test
 python examples/compare.py reference.png out/detail.png --tolerance 1
 ```
 
-测试使用本地计算的数值样本，不需要真实照片。第二条命令用于可选的 RGB16 回归比对，需自行准备同构图、同尺寸的参考成片。原始 M42 样本为 54 帧、每帧 10 秒的堆栈。在开发环境中，Python 特写与早期 C++ 版本逐通道最大差值为 1 个 16 位色阶。不同平台的浮点运算可能略有差异。
+测试使用本地计算的数值样本，不需要真实照片。第二条命令需在激活虚拟环境后运行，用于可选的 RGB16 回归比对，需自行准备同构图、同尺寸的参考成片。原始 M42 样本为 54 帧、每帧 10 秒的堆栈。在开发环境中，Python 特写与早期 C++ 版本逐通道最大差值为 1 个 16 位色阶。不同平台的浮点运算可能略有差异。
 
 ## 输入限制与隐私
 

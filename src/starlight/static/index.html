@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN" data-native="false">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Starlight · 星空暗房</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="engine.js"></script>
+    <script defer src="studio.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="upload" viewBox="0 0 24 24">
+        <path
+          d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"
+        />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path
+          d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
+        />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24">
+        <path d="M4 11a8 8 0 1 1 2 7M4 4v7h7" />
+      </symbol>
+      <symbol id="compare" viewBox="0 0 24 24">
+        <path d="M12 2v20M8 5H4v14h4M16 5h4v14h-4" />
+      </symbol>
+      <symbol id="fit" viewBox="0 0 24 24">
+        <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5" />
+      </symbol>
+      <symbol id="tune" viewBox="0 0 24 24">
+        <path d="M3 7h6m4 0h8M3 17h11m4 0h3" />
+        <circle cx="11" cy="7" r="2" />
+        <circle cx="16" cy="17" r="2" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="nav wrap">
+        <div class="brand">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <ellipse
+              cx="20"
+              cy="21"
+              rx="20"
+              ry="7"
+              transform="rotate(-36 20 21)"
+            />
+            <path
+              d="M20 2Q21 17 34 19Q21 21 20 36Q18 21 6 19Q18 17 20 2"
+              fill="currentColor"
+              stroke="none"
+            />
+            <circle cx="6" cy="7" r="1.6" fill="currentColor" /></svg
+          >Starlight
+        </div>
+        <span class="tagline">星空暗房</span>
+        <span class="privacy"
+          ><svg viewBox="0 0 24 24">
+            <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5" /></svg
+          >仅本机处理</span
+        >
+        <button id="help">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.1" /></svg
+          >使用指南
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="workspace">
+        <div class="bar">
+          <h1 id="title">星图预览</h1>
+          <span id="badge" hidden>示例</span>
+          <button id="split" disabled aria-pressed="false">
+            <svg><use href="#compare" /></svg>对比原图
+          </button>
+        </div>
+        <div id="viewer">
+          <canvas
+            id="screen"
+            aria-label="当前处理阶段预览，可拖动平移"
+          ></canvas>
+          <div id="empty">正在打开示例…</div>
+          <div id="divider" hidden>
+            <b>原图</b><span>‹ ›</span><b id="rightLabel">成片</b>
+          </div>
+          <input
+            type="range"
+            min="3"
+            max="97"
+            value="50"
+            aria-label="对比分界线"
+            id="wipe"
+            hidden
+          />
+          <div id="zoom">
+            <button id="minus" aria-label="缩小">−</button
+            ><output id="scale">100%</output
+            ><button id="plus" aria-label="放大">+</button>
+            <button id="fitAll" aria-label="适应画面" title="适应画面">
+              <svg><use href="#fit" /></svg>
+            </button>
+          </div>
+          <span id="busy" role="status"></span>
+        </div>
+        <div class="pipeline">
+          <h2>处理流程</h2>
+          <span id="caption"></span>
+        </div>
+        <div id="stages"></div>
+      </section>
+      <aside>
+        <h2>
+          <svg><use href="#upload" /></svg>输入文件
+        </h2>
+        <input id="picker" type="file" accept=".fit,.fits,.fts" hidden />
+        <button id="drop">
+          <strong>点击选择或拖入 FITS</strong
+          ><small>RGB 16 位堆栈图 · 最大 96 MiB</small>
+        </button>
+        <div id="error" role="alert" hidden></div>
+        <div id="info" hidden>
+          <div id="filename"></div>
+          <div id="metadata"></div>
+        </div>
+        <div class="adjust">
+          <h2>
+            <svg><use href="#tune" /></svg>处理参数
+          </h2>
+          <button id="reset">
+            <svg><use href="#reset" /></svg>重置
+          </button>
+        </div>
+        <div id="sliders"></div>
+        <label id="presetRow" hidden
+          >渲染预设<select id="preset">
+            <option value="default">通用</option>
+            <option value="m42">M42 猎户座</option>
+          </select></label
+        >
+        <label id="cropRow" hidden
+          >全尺寸导出范围<select id="crop">
+            <option value="full">完整画幅</option>
+            <option value="detail">特写</option>
+            <option value="wide">宽视场</option>
+          </select></label
+        >
+        <div class="actions">
+          <button id="save" disabled>
+            <svg><use href="#download" /></svg><span>导出预览 PNG</span>
+          </button>
+          <div>
+            <button id="quick" hidden>保存预览 PNG</button
+            ><button id="config" disabled>导出参数 .toml</button>
+          </div>
+          <small id="note"></small>
+        </div>
+      </aside>
+    </main>
+    <dialog id="guide">
+      <button id="close" aria-label="关闭">×</button>
+      <h2>从一张堆栈图开始</h2>
+      <p>
+        选择 Seestar 导出的 RGB 16 位 .fit 或 .fits
+        文件。网页读取主图和目标、尺寸、帧数、曝光字段。单色拜耳帧、压缩 FITS
+        和手机截图暂不支持。
+      </p>
+      <p>
+        点击下方缩略图检查每个阶段。前三步使用同一条显示曲线，方便看清暗部。对比时拖动中线，普通模式可拖动星图。拉伸尺度越小，暗部越亮。
+      </p>
+      <p>
+        浏览器快速预览使用二次曲面背景估计、保留亮点的平滑和 asinh 拉伸，长边最多
+        1920 像素。预览 PNG 始终导出整张成片，缩放只影响查看。示例是缩小的 8
+        位预览，未携带原始文件头。
+      </p>
+      <p>
+        要保留完整精度，在项目目录运行 <code>make web</code>，打开
+        <code>127.0.0.1:8765</code> 并选择原始堆栈图。16 位导出使用本机 Python
+        多尺度算法，和预览会有差异。也可以下载参数，传给 CLI 的
+        <code>--preset</code>。
+      </p>
+    </dialog>
+  </body>
+</html>

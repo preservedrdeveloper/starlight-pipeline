@@ -12,7 +12,7 @@ from .filters import separate
 from .render import render
 
 
-def read_rgb(path):
+def read_rgb(path, *, max_pixels=None):
     with fits.open(path, memmap=False) as hdus:
         hdu = hdus[0]
         if hdu.header.get("BITPIX") != 16 or len(hdu.shape) != 3 or hdu.shape[0] != 3:
@@ -21,6 +21,8 @@ def read_rgb(path):
             )
         if min(hdu.shape[1:]) < 128:
             raise ValueError("Image too small for sky estimation")
+        if max_pixels is not None and hdu.shape[1] * hdu.shape[2] > max_pixels:
+            raise ValueError("Image too large for browser export")
         image = hdu.data.astype(np.float32)
     if not np.isfinite(image).all():
         raise ValueError("Non-finite sample in RGB FITS")
@@ -33,16 +35,20 @@ def process(image, settings):
     return render(corrected, diffuse, detail, settings)
 
 
-def write_png(path, rgb):
+def encode_png(stream, rgb):
     _, height, width = rgb.shape
+    png.Writer(width, height, greyscale=False, bitdepth=16, compression=4).write(
+        stream, (row.ravel() for row in rgb.transpose(1, 2, 0))
+    )
+
+
+def write_png(path, rgb):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
     try:
         with tmp.open("wb") as stream:
-            png.Writer(
-                width, height, greyscale=False, bitdepth=16, compression=4
-            ).write(stream, (row.ravel() for row in rgb.transpose(1, 2, 0)))
+            encode_png(stream, rgb)
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)

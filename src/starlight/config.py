@@ -54,7 +54,7 @@ class Settings:
         if (
             not isinstance(v, (tuple, list))
             or len(v) != 4
-            or not all(type(i) == int for i in v)
+            or not all(type(i) is int for i in v)
         ):
             raise ValueError(f"Unknown or invalid view {view!r}")
         x, y, w, h = v
