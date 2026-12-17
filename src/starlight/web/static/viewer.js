@@ -54,13 +54,19 @@ function clearViews() {
     v.canvas.width = 1;
     v.button.disabled = true;
     v.button.firstChild.width = 1;
-    v.stats = null;
+    v.stats = v.tone = v.previousTone = null;
     v.range = null;
     v.ms = 0;
   }
   select(4);
 }
 function setFrame(data) {
+  const same =
+    info &&
+    ["preset", "width", "height", "w", "h", "crop_x", "crop_y"].every(
+      (key) => info[key] === data.info[key],
+    );
+  if (!same) views[4].tone = views[4].previousTone = null;
   info = data.info;
   showSky(data.sky);
   stars = data.stars;
@@ -101,6 +107,8 @@ function setView(name, data) {
     ready: true,
     skyLight: null,
     stats: data.stats,
+    previousTone: v.tone,
+    tone: data.tone,
     ms: data.ms,
     range: data.range,
   });
@@ -130,10 +138,20 @@ function select(i) {
   $("histName").textContent = $("toggleInput").checked
     ? "输入信号"
     : stageNames[i];
-  drawHistogram($("toggleInput").checked ? rawStats : v.stats);
+  const input = $("toggleInput").checked;
+  drawHistogram(input ? rawStats : v.stats, {
+    kind: input ? "input" : order[i],
+    tone: v.tone,
+    previous: v.previousTone,
+    pending: document.documentElement.dataset.native === "true" && dirty,
+  });
   draw();
 }
 $("toggleInput").onchange = () => select(stage);
+$("histFinal").onclick = () => {
+  $("toggleInput").checked = false;
+  select(4);
+};
 $("overlay").onclick = () => {
   $("overlay").setAttribute(
     "aria-pressed",

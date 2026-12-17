@@ -505,12 +505,29 @@ class Studio(TestCase):
         expect(page.locator("#save")).to_be_enabled(timeout=20000)
         expect(page.locator("#title")).to_have_text("Test nebula")
         expect(page.locator("#stages button")).to_have_count(5)
+        expect(page.locator("#toneGuide")).to_be_visible()
+        expect(page.locator("#histDark")).to_contain_text("%")
+        if native:
+            expect(page.locator("#toneMetrics")).to_contain_text("天空亮度")
+            expect(page.locator("#toneMetrics")).to_contain_text("弥散亮度")
+            expect(page.locator("#toneMetrics")).to_contain_text("背景起伏")
+        else:
+            expect(page.locator("#toneRegionNote")).to_contain_text("浏览器简化预览")
+        page.locator("#hist").focus()
+        page.keyboard.press("End")
+        expect(page.locator("#histProbe")).to_contain_text("R ")
+        expect(page.locator("#histProbe")).to_contain_text("G ")
+        expect(page.locator("#histProbe")).to_contain_text("B ")
         page.locator("#stages button").nth(1).click()
         expect(page.locator("#modelNote")).to_be_visible()
+        expect(page.locator("#toneGuide")).to_be_hidden()
+        expect(page.locator("#histExplanation")).to_contain_text("不代表原图欠曝或过曝")
         page.locator("#toggleInput").check()
         expect(page.locator("#histName")).to_have_text("输入信号")
-        page.locator("#toggleInput").uncheck()
-        page.locator("#stages button").last.click()
+        expect(page.locator("#histExplanation")).to_contain_text("不等于传感器")
+        page.locator("#histFinal").click()
+        expect(page.locator("#toggleInput")).not_to_be_checked()
+        expect(page.locator("#toneGuide")).to_be_visible()
         page.locator("#split").click()
         page.locator("#wipe").fill("33")
         expect(page.locator("#divider")).to_be_visible()
@@ -520,8 +537,12 @@ class Studio(TestCase):
         page.locator("#stars").fill("0.5")
         if native:
             expect(page.locator("#save")).to_be_disabled()
+            expect(page.locator("#tonePending")).to_contain_text("参数未应用")
             page.locator("#apply").click()
         expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        if native:
+            expect(page.locator("#tonePending")).to_have_text("本地统计 · 不是测光")
+            expect(page.locator("#toneMetrics")).to_contain_text("较上次")
         with page.expect_download() as event:
             page.locator("#save").click()
         w, h, rows, meta = png.Reader(
@@ -541,6 +562,38 @@ class Studio(TestCase):
             page.evaluate("document.documentElement.scrollWidth > innerWidth")
         )
         self.assertEqual(failures, [])
+
+    def test_histogram_guide_locates_control_without_rendering(self):
+        page, failures, requests = self.open_workspace(app, True)
+        raw = (rose_fixture() - 1000) * 0.15 + 1000
+        buffer = BytesIO()
+        fits.writeto(buffer, raw)
+        file = {
+            "name": "faint-rose.fit",
+            "mimeType": "application/octet-stream",
+            "buffer": buffer.getvalue(),
+        }
+        page.locator("#picker").set_input_files(file)
+        expect(page.locator("#save")).to_be_enabled(timeout=20000)
+        expect(page.locator("#toneTips")).to_contain_text("如果想突出星云")
+        original = page.locator("#stretch").input_value()
+        page.get_by_role("button", name="查看拉伸尺度").click()
+        expect(page.locator("#stretch")).to_be_focused()
+        expect(page.locator("#stretch")).to_have_value(original)
+        expect(page.locator("#save")).to_be_enabled()
+        self.assertEqual(sum("/inspect?" in url for _, url in requests), 1)
+
+        page.locator("#stretch").fill("4")
+        expect(page.locator("#tonePending")).to_contain_text("参数未应用")
+        page.locator("#apply").click()
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        expect(page.locator("#toneMetrics")).to_contain_text("较上次 +")
+        page.locator("#picker").set_input_files(dict(file, name="new-rose.fit"))
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        expect(page.locator("#toneMetrics")).not_to_contain_text("较上次")
+        self.assertEqual(sum("/inspect?" in url for _, url in requests), 3)
+        self.assertTrue(all(url.startswith(page.url) for _, url in requests))
+        self.assertFalse(failures)
 
     def test_portrait_framing_and_local_palette(self):
         import tomllib

@@ -115,6 +115,17 @@ class Diagnostics(unittest.TestCase):
             b64decode(view["png"]), client.post("/render" + args, **options).data
         )
         self.assertEqual(view["stats"], histogram(decode(view)[0], 16))
+        self.assertIn("tone", view)
+        self.assertIn("sky", view["tone"])
+        self.assertIn("diffuse", view["tone"])
+        self.assertEqual(view["tone"]["sample_count"], 216 * 160)
+        self.assertTrue(
+            all(
+                "tone" not in v
+                for name, v in result["views"].items()
+                if name != "final"
+            )
+        )
         self.assertEqual(result["input"], histogram(fixture(), 16))
 
     def test_inspect_guards(self):

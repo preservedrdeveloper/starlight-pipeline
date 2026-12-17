@@ -186,6 +186,7 @@ function adjust() {
   display();
   dirty = true;
   $("busy").textContent = native ? "参数已改 · 待渲染" : "更新中…";
+  $("toggleInput").checked = false;
   select(4);
   controls();
   if (native) return;

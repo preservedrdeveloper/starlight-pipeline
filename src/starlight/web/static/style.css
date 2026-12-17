@@ -638,7 +638,7 @@ code {
 }
 .analysis {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(215px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-top: 18px;
 }
@@ -677,8 +677,9 @@ code {
 #hist {
   display: block;
   width: 100%;
-  height: 70px;
-  margin: 10px 0 7px;
+  height: 114px;
+  margin: 6px 0 0;
+  cursor: crosshair;
   border-bottom: 1px solid #343943;
 }
 #endpoints,
@@ -738,7 +739,6 @@ code {
   }
   .analysis {
     gap: 10px;
-    grid-template-columns: minmax(0, 1.9fr) minmax(176px, 1fr);
   }
   .analysis section {
     padding: 12px;
@@ -787,7 +787,7 @@ code {
     font-size: 20px;
   }
   #hist {
-    height: 54px;
+    height: 96px;
   }
   .rgb .subbar {
     gap: 4px;
@@ -1215,5 +1215,145 @@ body.view-expanded {
   }
   #help {
     white-space: nowrap;
+  }
+}
+
+/* One readable histogram plus an actionable, stage-aware explanation. */
+#histGuide p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 10px 0;
+  color: var(--muted);
+}
+#histFinal,
+#toneTips button {
+  border: 1px solid var(--edge);
+  font-size: 12px;
+  padding: 4px 8px;
+  color: var(--accent);
+}
+.histLegend,
+.histAxis,
+.histSectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.histLegend {
+  margin-top: 10px;
+  justify-content: flex-start;
+  font-size: 12px;
+}
+.histLegend #levels {
+  margin-left: auto;
+  color: var(--muted);
+}
+.histRed {
+  color: #ff7b83;
+}
+.histGreen {
+  color: #65deb1;
+}
+.histBlue {
+  color: #72a8ff;
+}
+.histAxis {
+  color: var(--muted);
+  font-size: 11px;
+  gap: 2px;
+}
+.histProbe {
+  min-height: 30px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.histMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.histMetrics > div {
+  background: #10131b;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 8px;
+  min-width: 0;
+}
+.histMetrics small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.histMetrics strong {
+  display: block;
+  font-size: clamp(15px, 1.6vw, 21px);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#toneGuide {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+#toneGuide h3 {
+  font-size: 13px;
+  margin: 0;
+}
+#tonePending,
+.histNote {
+  font-size: 11px;
+  color: var(--muted);
+}
+.histNote {
+  line-height: 1.6;
+  margin: 7px 0 12px;
+}
+#toneTips {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 8px 0 14px;
+  padding-left: 18px;
+}
+#toneTips li + li {
+  margin-top: 8px;
+}
+#toneTips button {
+  display: block;
+  margin-top: 5px;
+}
+#histHelp {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  border-top: 1px solid var(--edge);
+  margin-top: 12px;
+  padding-top: 8px;
+}
+#histHelp summary {
+  cursor: pointer;
+  color: var(--text);
+}
+#histHelp p {
+  margin: 8px 0;
+}
+/* Compact star diagnostics now that the histogram uses the full analysis width. */
+@media (min-width: 781px) {
+  .analysis .stars {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+  }
+  .analysis .stars #count {
+    font-size: 24px;
+    margin: 0;
   }
 }

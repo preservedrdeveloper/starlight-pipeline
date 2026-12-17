@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="shixing-icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <script defer src="engine.js"></script>
+    <script defer src="histogram-guide.js"></script>
     <script defer src="histogram.js"></script>
     <script defer src="viewer.js"></script>
     <script defer src="sky.js"></script>
@@ -403,15 +404,61 @@
               <span id="histName"></span>
               <label><input type="checkbox" id="toggleInput" />输入信号</label>
             </div>
+            <div id="histGuide" hidden>
+              <p id="histExplanation"></p>
+              <button id="histFinal" hidden>查看最终成片</button>
+            </div>
+            <div class="histLegend" aria-label="通道颜色">
+              <span class="histRed">● R 红</span>
+              <span class="histGreen">● G 绿</span>
+              <span class="histBlue">● B 蓝</span>
+              <small id="levels"></small>
+            </div>
             <canvas
               id="hist"
               width="800"
-              height="150"
-              aria-label="红绿蓝通道分布，纵轴对数刻度"
+              height="200"
+              tabindex="0"
+              aria-label="红绿蓝通道分布，纵轴对数刻度。移动指针或按左右键查看数值区间。"
             ></canvas>
-            <div class="subbar">
-              <small id="levels"></small><small id="endpoints"></small>
+            <div class="histAxis" aria-hidden="true">
+              <span id="histMin">0 · 暗</span>
+              <span id="histMid">中间调</span>
+              <span id="histMax">亮</span>
             </div>
+            <div id="histProbe" class="histProbe" aria-live="off">
+              移动指针或按左右键查看各通道数量
+            </div>
+            <div id="histStats" class="histMetrics" hidden>
+              <div><small>暗部占比</small><strong id="histDark">—</strong></div>
+              <div><small>黑端</small><strong id="histBlack">—</strong></div>
+              <div><small>白端</small><strong id="histWhite">—</strong></div>
+            </div>
+            <small id="endpoints"></small>
+            <div id="toneGuide" hidden>
+              <div class="histSectionHeading">
+                <h3>成片体检</h3>
+                <small id="tonePending"></small>
+              </div>
+              <div id="toneMetrics" class="histMetrics"></div>
+              <p id="toneRegionNote" class="histNote"></p>
+              <h3>下一步怎么调</h3>
+              <ul id="toneTips"></ul>
+            </div>
+            <details id="histHelp">
+              <summary>怎么看这张图？</summary>
+              <p>
+                横轴是每个 RGB
+                通道的数值，从黑到亮；纵轴是数量（对数，每张图自动缩放）。曲线重叠表示各通道有相近的数值分布，不代表色彩必须一致。
+              </p>
+              <p>
+                暗部占比统计最低 1/8
+                的数值；黑端、白端只统计恰好到达上下限的通道值，不是像素数。深空照片暗部多很正常，只有结合图像才能判断细节是否丢失。
+              </p>
+              <p>
+                先看背景校正是否均匀，再看降噪后的细节，最后选「拉伸成片」检查亮度、端点及背景。每次只改一个参数，应用后对照上一次成片。
+              </p>
+            </details>
           </section>
           <section class="stars">
             <div class="subbar">
@@ -709,7 +756,9 @@
         点击缩略图检查处理过程。原图、背景校正和降噪使用显示曲线，背景模型单独拉伸以显示渐变。若能看出星云形状，拟合可能误扣了真实信号。
       </p>
       <p>
-        直方图跟随选中视图，纵轴为对数。勾选「输入信号」查看线性数值。黑白端分别统计到达上下限的通道值。候选点由校正图计算，标记仅供检查，不会写入成片。
+        直方图跟随选中视图，纵轴为对数。选成片查看量化体检与调参提示，勾选「输入信号」查看导入
+        FITS
+        的数值分布。黑白端分别统计到达上下限的通道值。候选点由校正图计算，标记仅供检查，不会写入成片。
       </p>
       <p>
         浏览器版采用二次曲面、局部峰值检测和轻量拉伸，导出当前成片的 8 位

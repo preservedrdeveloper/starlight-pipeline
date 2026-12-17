@@ -9,6 +9,7 @@ from ..astrometry.identify import identify
 from ..image_io import encode_png
 from ..pipeline import RenderJob, StageResult
 from .analysis import detect_stars, histogram
+from .tone import estimate_regions, measure_tone
 
 
 def encoded(rgb):
@@ -56,7 +57,10 @@ def inspect_job(job: RenderJob):
     source = job.region(job.image)[:, ::stride, ::stride]
     black = np.median(source, axis=(1, 2), keepdims=True)
 
+    tone_regions = None
+
     def observe(stage: StageResult):
+        nonlocal tone_regions
         data = job.region(stage.image)
         if stage.name == "final":
             # The browser displays and saves the very same RGB16 PNG.
@@ -68,6 +72,7 @@ def inspect_job(job: RenderJob):
                 sampled = sampled - black
                 report["input"] = histogram(np.clip(data, 0, 65535), 16)
             if stage.name == "corrected":
+                tone_regions = estimate_regions(data)
                 report["stars"] = detect_stars(data)
                 report["sky"] = identify(
                     job.metadata, job.crop, report["stars"]["points"]
@@ -93,6 +98,10 @@ def inspect_job(job: RenderJob):
             "stats": stats,
             "ms": stage.elapsed_ms,
         }
+        if stage.name == "final" and tone_regions is not None:
+            views["final"]["tone"] = measure_tone(
+                data, tone_regions, job.settings.black
+            )
 
     job.render(observe=observe)
     return report
