@@ -1,7 +1,6 @@
 """Preview locally before sharing the identical sanitized report on explicit opt-in."""
 
 import json
-import os
 from hashlib import sha256
 
 from flask import Blueprint, Response, current_app, request
@@ -10,6 +9,7 @@ from ..advisor import build_report
 from ..advisor.deepseek import AdvisorError, interpret
 from ..advisor.tuning import evaluate, local_trial
 from ..stacking.recipe import parameters
+from .llm_config import get_deepseek_key
 
 advisor = Blueprint("advisor", __name__)
 
@@ -40,7 +40,7 @@ def review(token):
     digest = sha256(
         json.dumps(report, sort_keys=True, allow_nan=False).encode()
     ).hexdigest()
-    key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    key = get_deepseek_key()
     if confirm is None:
         return dict(
             report=report,
@@ -51,7 +51,7 @@ def review(token):
     if confirm != digest:
         return Response("报告已改变，请重新查看后再发送", 409)
     if not key:
-        return Response("本机没有配置 DEEPSEEK_API_KEY", 503)
+        return Response("请先在 AI 设置中配置 DeepSeek API Key", 503)
     # Never hold the image processing lock during network I/O.
     lock = current_app.extensions["advisor_lock"]
     if not lock.acquire(blocking=False):

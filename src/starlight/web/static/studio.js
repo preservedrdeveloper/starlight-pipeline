@@ -19,8 +19,13 @@ const sliderDefaults = native
   : defaults;
 if (native) settings.push(...paletteUI.settings);
 $("palettePanel").hidden = !native;
-const options = () =>
-  Object.fromEntries(settings.map(([key]) => [key, Number($(key).value)]));
+const options = () => {
+  const result = Object.fromEntries(
+    settings.map(([key]) => [key, Number($(key).value)]),
+  );
+  if (native) result.palette_target = $("palette_target").value;
+  return result;
+};
 for (const [key, title, min, max, step] of settings) {
   const label = document.createElement("label"),
     input = document.createElement("input");
@@ -40,7 +45,7 @@ for (const [key, title, min, max, step] of settings) {
 function display() {
   if (native)
     $("paletteState").textContent = Number($("palette_strength").value)
-      ? "模拟冷蓝"
+      ? "模拟" + paletteUI.colors[$("palette_target").value]
       : "关闭";
   for (const [key, , min, max] of settings) {
     $(key + "Val").value = Number($(key).value).toFixed(
@@ -64,7 +69,10 @@ function controls() {
   for (const key of ["config", "preset", "crop", "reset"])
     $(key).disabled = disabled;
   $("drop").disabled = native && loading;
-  $("palettePick").disabled = $("paletteAuto").disabled = disabled;
+  $("palettePick").disabled =
+    $("paletteAuto").disabled =
+    $("palette_target").disabled =
+      disabled;
   for (const key of [
     "actual",
     "fitAll",
@@ -96,6 +104,7 @@ function controls() {
 }
 function reset() {
   for (const [key] of settings) $(key).value = sliderDefaults[key];
+  $("palette_target").value = "blue";
   paletteUI.stop();
   display();
 }
@@ -183,6 +192,7 @@ function adjust() {
   );
 }
 $("apply").onclick = nativeRun;
+$("palette_target").onchange = adjust;
 $("reset").onclick = () => {
   reset();
   adjust();
@@ -258,6 +268,7 @@ window.ondrop = (e) => {
   e.preventDefault();
   window.ondragleave();
   if (
+    $("llmSettings").open ||
     $("driveDialog").open ||
     $("albumDialog").open ||
     $("paletteProofDialog").open
@@ -283,7 +294,7 @@ $("quick").onclick = () =>
 function settingsBlob() {
   let text =
     Object.entries(options())
-      .map(([k, v]) => k + " = " + v)
+      .map(([k, v]) => k + " = " + JSON.stringify(v))
       .join("\n") + "\n";
   if ($("preset").value === "m42")
     text +=

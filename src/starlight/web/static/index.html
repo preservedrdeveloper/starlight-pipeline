@@ -18,6 +18,8 @@
     <script defer src="native.js"></script>
     <script defer src="drive.js"></script>
     <script defer src="palette-ui.js"></script>
+    <script defer src="llm-settings.js"></script>
+    <script defer src="palette-advisor-ui.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="stack-charts.js"></script>
     <script defer src="advisor.js"></script>
@@ -63,6 +65,7 @@
             <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5" /></svg
           >图像仅在本机处理</span
         >
+        <button id="llmConfig" aria-haspopup="dialog" hidden>AI 设置</button>
         <button id="help">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
@@ -434,6 +437,15 @@
         <div id="sliders"></div>
         <details id="palettePanel" hidden>
           <summary>局部色彩映射 <small id="paletteState">关闭</small></summary>
+          <label
+            >模拟目标色
+            <select id="palette_target">
+              <option value="blue">冷蓝</option>
+              <option value="cyan">青蓝</option>
+              <option value="violet">紫色</option>
+              <option value="gold">金色</option>
+            </select>
+          </label>
           <button id="paletteAuto">自动生成配色预览</button>
           <p>本地分析已有红色星云信号。模拟配色，不代表 O III 测量。</p>
           <details id="paletteManual">
@@ -483,6 +495,25 @@
       </div>
       <p id="paletteProofStatus" role="status"></p>
       <div id="paletteProofs" aria-label="配色方案"></div>
+      <details id="paletteAdvisorPanel" hidden>
+        <summary>让 AI 提议配色</summary>
+        <p>
+          仅发送下方脱敏统计与科学参考。没有原图、星点坐标或 FITS
+          文件。建议不是光谱测量。
+        </p>
+        <pre id="paletteAdvisorPayload"></pre>
+        <button id="paletteAsk">确认发送给 DeepSeek</button>
+        <button id="paletteKeySetup" hidden>配置 DeepSeek</button>
+        <p id="paletteAdvisorStatus" role="status"></p>
+        <section id="paletteAdviceResult" hidden>
+          <strong id="paletteAdviceChoice"></strong>
+          <p id="paletteAdviceSummary"></p>
+          <p id="paletteAdviceCheck"></p>
+          <div id="paletteAdviceRefs"></div>
+          <button id="paletteAdopt">采用建议参数</button>
+          <small>只填入参数，需另行点击「应用参数并重新渲染」。</small>
+        </section>
+      </details>
       <p id="paletteProofHint" hidden>
         缩小采样预览 · 点击一个方案，按原分辨率重新渲染。原始 FITS 保持不变。
       </p>
@@ -591,6 +622,42 @@
         >在 Drive 中查看归档 ↗</a
       >
       <button id="driveConfirm" disabled>确认上传</button>
+    </dialog>
+    <dialog id="llmSettings" aria-labelledby="llmTitle">
+      <div class="paletteProofHeading">
+        <h2 id="llmTitle">AI 设置</h2>
+        <button id="llmClose" aria-label="关闭 AI 设置">×</button>
+      </div>
+      <p>DeepSeek · 堆叠与配色建议共用</p>
+      <p id="llmStatus" role="status"></p>
+      <form id="llmForm" autocomplete="off">
+        <label for="llmKey">API Key</label>
+        <input
+          id="llmKey"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+          maxlength="512"
+          placeholder="粘贴 DeepSeek API Key"
+          required
+        />
+        <div class="llmActions">
+          <button id="llmSave" type="submit">保存本次会话</button>
+          <button id="llmClear" type="button" disabled>清除会话密钥</button>
+        </div>
+      </form>
+      <small
+        >密钥仅保留在本机服务内存，重启后清除，不写入浏览器或项目配置。清除后仍可使用环境变量
+        DEEPSEEK_API_KEY。仅确认发送报告时调用 DeepSeek（按量计费）。</small
+      >
+      <p id="llmMessage" role="status"></p>
+      <a
+        href="https://platform.deepseek.com/api_keys"
+        target="_blank"
+        rel="noopener noreferrer"
+        >获取 DeepSeek API Key ↗</a
+      >
     </dialog>
     <dialog id="guide">
       <button id="close" aria-label="关闭">×</button>

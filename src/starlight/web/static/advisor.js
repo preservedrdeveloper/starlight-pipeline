@@ -131,10 +131,19 @@ function createAdvisor(endpoint, parameters, headers, apply) {
     }
     trialView("localTrial", data.local_trial, "本地");
     $("payload").textContent = JSON.stringify(r, null, 2);
-    $("remoteNote").textContent = data.configured
-      ? "点击发送将通过本机服务调用 DeepSeek Flash，按量计费。观测数据仅含上方报告，不含照片、坐标、文件名或原始时间。"
-      : "未配置 DEEPSEEK_API_KEY。仍可下载报告和比较选帧。";
+    updateConfig(data.configured);
   }
+  function updateConfig(configured) {
+    if (!snapshot) return;
+    snapshot.configured = configured;
+    controls();
+    $("remoteNote").textContent = configured
+      ? "点击发送将通过本机服务调用 DeepSeek Flash，按量计费。观测数据仅含上方报告，不含照片、坐标、文件名或原始时间。"
+      : "请在顶部 AI 设置配置 DeepSeek。仍可下载报告和比较选帧。";
+  }
+  window.addEventListener("llm-config-changed", (event) =>
+    updateConfig(event.detail.configured),
+  );
   const fieldNames = {
     keep: "保留比例",
     method: "合成方式",

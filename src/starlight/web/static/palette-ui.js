@@ -64,12 +64,17 @@ const paletteUI = (() => {
     ctx.stroke();
     ctx.restore();
   }
+  const colors = { blue: "冷蓝", cyan: "青蓝", violet: "紫色", gold: "金色" };
   const names = {
     original: "普通 RGB",
-    soft: "柔和冷蓝",
-    balanced: "红蓝平衡",
-    bold: "浓郁冷蓝",
+    soft: "柔和",
+    balanced: "平衡",
+    bold: "浓郁",
   };
+  function setParameters(params) {
+    for (const [key] of paletteUI.settings) $(key).value = params[key];
+    $("palette_target").value = params.palette_target;
+  }
   const messages = {
     no_region: "未找到可靠的主要红色星云区域。可返回手动选择中心。",
     outside_view: "主要红色区域不在当前画幅内，请选择完整画幅后再试。",
@@ -78,7 +83,10 @@ const paletteUI = (() => {
   const dialog = $("paletteProofDialog");
   const grid = $("paletteProofs");
   $("paletteProofClose").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => grid.replaceChildren());
+  dialog.addEventListener("close", () => {
+    grid.replaceChildren();
+    paletteAdvisorUI.clear();
+  });
   function showProofs(report) {
     const options = report.candidates;
     $("paletteProofStatus").textContent =
@@ -90,14 +98,17 @@ const paletteUI = (() => {
       card.className = "paletteProofCard";
       const image = document.createElement("img");
       image.src = "data:image/png;base64," + proof.png;
-      image.alt = names[proof.id] + "预览";
+      const name =
+        proof.id === "original"
+          ? names.original
+          : names[proof.id] + colors[proof.parameters.palette_target];
+      image.alt = name + "预览";
       const title = document.createElement("strong");
-      title.textContent = names[proof.id];
+      title.textContent = name;
       card.append(image, title);
       card.onclick = () => {
         if (loading || !info) return;
-        for (const [key] of paletteUI.settings)
-          $(key).value = proof.parameters[key];
+        setParameters(proof.parameters);
         dialog.close();
         adjust();
         nativeRun();
@@ -105,11 +116,13 @@ const paletteUI = (() => {
       grid.append(card);
     }
     $("paletteProofHint").hidden = !options.length;
+    paletteAdvisorUI.present(report.advisor, options);
   }
   $("paletteAuto").onclick = async () => {
     if (!native || loading || !file || !info) return;
     stop();
     grid.replaceChildren();
+    paletteAdvisorUI.clear();
     $("paletteProofHint").hidden = true;
     $("paletteProofStatus").textContent = "正在检测红色弥散区域并渲染候选方案…";
     dialog.showModal();
@@ -148,6 +161,9 @@ const paletteUI = (() => {
       ["palette_x", "中心 X", 0, 1, 0.01],
       ["palette_y", "中心 Y", 0, 1, 0.01],
     ],
+    colors,
+    names,
+    setParameters,
     stop,
     pick,
     guide,

@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
+PALETTE_TARGETS = ("blue", "cyan", "violet", "gold")
+
 RENDER_KNOBS = frozenset(
     {
         "stretch",
@@ -14,6 +16,7 @@ RENDER_KNOBS = frozenset(
         "palette_x",
         "palette_y",
         "palette_radius",
+        "palette_target",
     }
 )
 
@@ -38,8 +41,11 @@ class Settings:
     palette_x: float = 0.5
     palette_y: float = 0.5
     palette_radius: float = 0.18
+    palette_target: str = "blue"
 
     def __post_init__(self):
+        if self.palette_target not in PALETTE_TARGETS:
+            raise ValueError("Unknown palette_target")
         for name, lo, hi in [
             ("stretch", 0.1, 1000),
             ("contrast", 0, 3),

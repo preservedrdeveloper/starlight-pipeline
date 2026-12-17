@@ -10,6 +10,7 @@ from ..diagnostics import inspect_job
 from ..diagnostics.palette_proofs import palette_proofs
 from ..image_io import encode_png
 from ..pipeline import prepare
+from .palette_advisor import issue_palette_review
 
 studio = Blueprint("studio", __name__)
 KNOBS = RENDER_KNOBS
@@ -40,7 +41,10 @@ def uploaded_job():
         len(args.getlist(k)) != 1 for k in args
     ):
         raise ValueError("Unknown or duplicate argument")
-    overrides = {k: float(args[k]) for k in KNOBS & args.keys()}
+    overrides = {
+        k: args[k] if k == "palette_target" else float(args[k])
+        for k in KNOBS & args.keys()
+    }
     blob = request.get_data(cache=False)
     if not blob.startswith(b"SIMPLE  ="):
         raise ValueError("Expected uncompressed FITS")
@@ -108,6 +112,9 @@ def submit(kind):
         try:
             if kind == "palettes":
                 report = palette_proofs(job)
+                report["advisor"] = issue_palette_review(
+                    report.pop("advisor_report", None)
+                )
                 for proof in report["candidates"]:
                     proof["png"] = b64encode(proof["png"]).decode("ascii")
                 return report

@@ -9,6 +9,8 @@ from flask import Flask
 from .advisor import advisor
 from .cache import BatchCache
 from .drive import cloud
+from .llm_config import setup_llm_config
+from .palette_advisor import setup_palette_advisor
 from .routes import studio
 from .stacking import batch
 
@@ -28,7 +30,9 @@ def create_app() -> Flask:
     )
     application.register_blueprint(studio)
     application.extensions["advisor_lock"] = Lock()
+    setup_llm_config(application)
     application.register_blueprint(advisor)
+    setup_palette_advisor(application)
     application.register_blueprint(batch)
     application.extensions["drive_lock"] = Lock()
     application.register_blueprint(cloud)

@@ -25,7 +25,7 @@ from starlight.config import Settings
 from starlight.pipeline import process
 from starlight.publishing import auth, drive
 from starlight.stacking.cli import main as stack_cli
-from starlight.web import STATIC, app
+from starlight.web import STATIC, app, create_app
 
 
 def static_site():
@@ -87,7 +87,7 @@ class Studio(TestCase):
             evidence=["stars"],
             changes={"keep": 0.8, "sigma": 5, "iterations": 4, "method": "mean"},
         )
-        page, failures, requests = self.open_workspace(app, True)
+        page, failures, requests = self.open_workspace(create_app(), True)
         page.locator("#stackTab").click()
         with tempfile.TemporaryDirectory() as root:
             files = sequence(Path(root))
@@ -108,9 +108,16 @@ class Studio(TestCase):
             data = json.loads(event.value.path().read_text())
             self.assertEqual(data["order"], "DATE-OBS")
             self.assertNotIn("fixture-key", page.content())
+            page.locator("#llmConfig").click()
+            expect(page.locator("#llmStatus")).to_contain_text("环境变量")
+            page.locator("#llmKey").fill("stack-ui-fixture-key")
+            page.locator("#llmSave").click()
+            expect(page.locator("#llmStatus")).to_contain_text("本次服务会话")
+            page.locator("#llmClose").click()
+            remote.assert_not_called()
             page.locator("#askDeepSeek").click()
             expect(page.locator("#explanation")).to_have_text("检查星点。")
-            remote.assert_called_once_with(data, "fixture-key")
+            remote.assert_called_once_with(data, "stack-ui-fixture-key")
             expect(page.locator("#aiTrial")).to_contain_text("等权平均")
             expect(page.locator("#stackMethod")).to_have_value("weighted")
             expect(page.locator("#stackSigma")).to_have_value("4")
@@ -657,6 +664,79 @@ class Studio(TestCase):
         self.assertEqual(sum("/inspect?" in u for _, u in requests), 2)
         self.assertEqual(sum("/palettes?" in u for _, u in requests), 2)
         self.assertTrue(all(u.startswith(page.url) for _, u in requests))
+        self.assertFalse(failures)
+
+    @patch.dict(os.environ, {"DEEPSEEK_API_KEY": ""})
+    @patch("starlight.web.palette_advisor.interpret_palette")
+    def test_palette_advice_requires_review_then_explicit_apply(self, remote):
+        import tomllib
+
+        remote.return_value = {
+            "profile": "balanced",
+            "target": "violet",
+            "summary": "建议试紫色模拟配色，不是测量结果。",
+            "check": "检查星点和背景。",
+            "references": ["hubble_filters"],
+        }
+        page, failures, requests = self.open_workspace(create_app(), True)
+        raw = rose_fixture()
+        buf = BytesIO()
+        fits.writeto(buf, raw, fits.Header({"OBJECT": "NGC2244", "FILTER": "LP"}))
+        page.locator("#picker").set_input_files(
+            {
+                "name": "rose-private.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        page.locator("#palettePanel > summary").click()
+        page.locator("#paletteAuto").click()
+        expect(page.locator("#paletteProofs button")).to_have_count(4, timeout=15000)
+        remote.assert_not_called()
+        page.locator("#paletteAdvisorPanel > summary").click()
+        report = json.loads(page.locator("#paletteAdvisorPayload").text_content())
+        self.assertEqual(report["observation"]["header_target"], "NGC2244")
+        self.assertEqual(report["observation"]["wcs_status"], "missing")
+        self.assertNotIn("rose-private", json.dumps(report))
+        self.assertNotIn("test-palette-secret", page.content())
+        expect(page.locator("#paletteAsk")).to_be_disabled()
+        page.locator("#paletteKeySetup").click()
+        expect(page.locator("#llmStatus")).to_contain_text("未配置")
+        expect(page.locator("#llmKey")).to_have_attribute("type", "password")
+        page.locator("#llmKey").fill("test-palette-secret")
+        page.locator("#llmSave").click()
+        expect(page.locator("#llmStatus")).to_contain_text("已配置")
+        expect(page.locator("#llmKey")).to_have_value("")
+        self.assertNotIn("test-palette-secret", page.content())
+        remote.assert_not_called()
+        page.locator("#llmClose").click()
+        expect(page.locator("#paletteAsk")).to_be_enabled()
+        page.locator("#paletteAsk").click()
+        expect(page.locator("#paletteAdviceChoice")).to_contain_text("紫色")
+        remote.assert_called_once_with(report, "test-palette-secret")
+        expect(page.locator("#palette_strength")).to_have_value("0")
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 1)
+        page.locator("#paletteAdopt").click()
+        expect(page.locator("#paletteProofDialog")).to_be_hidden()
+        expect(page.locator("#palette_target")).to_have_value("violet")
+        expect(page.locator("#palette_strength")).to_have_value("0.75")
+        expect(page.locator("#save")).to_be_disabled()
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 1)
+        page.locator("#apply").click()
+        expect(page.locator("#save")).to_be_enabled(timeout=15000)
+        with page.expect_download() as event:
+            page.locator("#config").click()
+        cfg = Settings(**tomllib.loads(event.value.path().read_text()))
+        self.assertEqual(cfg.palette_target, "violet")
+        with page.expect_download() as event:
+            page.locator("#save").click()
+        w, h, rows, meta = png.Reader(bytes=event.value.path().read_bytes()).read()
+        self.assertEqual((w, h, meta["bitdepth"]), (240, 320, 16))
+        np.testing.assert_array_equal(
+            np.array(list(rows)).reshape(h, w, 3), process(raw, cfg).transpose(1, 2, 0)
+        )
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 2)
         self.assertFalse(failures)
 
     def test_python_render_and_export(self):

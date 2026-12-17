@@ -5,9 +5,14 @@ from math import ceil
 
 import numpy as np
 
+from ..advisor.palette import build_report
+from ..astrometry.coordinates import sky_header
+from ..astrometry.identify import identify
+from ..core.filters import luminance
 from ..core.nebula_region import locate_nebula
 from ..core.render import compose, prepare_layers
 from ..core.stages import StageResult, background, denoise
+from .analysis import detect_stars
 from .inspection import encoded
 
 PROOF_EDGE = 768
@@ -16,7 +21,13 @@ PROFILES = (
     ("balanced", 0.75, 0.85),
     ("bold", 1.0, 1.05),
 )
-PALETTE_KEYS = ("palette_strength", "palette_x", "palette_y", "palette_radius")
+PALETTE_KEYS = (
+    "palette_strength",
+    "palette_x",
+    "palette_y",
+    "palette_radius",
+    "palette_target",
+)
 
 
 def preview(layers, cfg, crop, stride):
@@ -31,6 +42,34 @@ def candidate(name, cfg, rgb):
         "id": name,
         "parameters": {key: getattr(cfg, key) for key in PALETTE_KEYS},
         "png": encoded(rgb),
+    }
+
+
+def signal_summary(diffuse, region):
+    """Scalar evidence of existing red diffuse signal, not a line measurement."""
+    _, h, w = diffuse.shape
+    stride = max(1, ceil(max(h, w) / 384))
+    sampled = diffuse[:, ::stride, ::stride]
+    xx = np.arange(sampled.shape[2]) * stride + 0.5 - region.x * w
+    yy = np.arange(sampled.shape[1]) * stride + 0.5 - region.y * h
+    r = np.hypot(xx[None, :], yy[:, None]) / (region.radius * min(h, w))
+    red = sampled[0] - np.maximum(sampled[1], sampled[2])
+    eligible = (red > 1) & (luminance(sampled) > 1)
+
+    def fraction(mask):
+        count = int(np.count_nonzero(mask))
+        return (
+            round(float(np.count_nonzero(eligible & mask) / count), 4) if count else 0.0
+        )
+
+    inside = eligible & (r <= 1)
+    return {
+        "inner_red_support_fraction": fraction(r <= 0.5),
+        "outer_red_support_fraction": fraction((r > 0.5) & (r <= 1)),
+        "median_positive_red_excess": round(float(np.median(red[inside])), 2)
+        if inside.any()
+        else 0.0,
+        "units": "pipeline linear values, not calibrated spectral flux",
     }
 
 
@@ -78,4 +117,22 @@ def palette_proofs(job):
         results.append(candidate(name, proposal, rgb))
         last = rgb
     response["status"] = "ready" if len(results) > 1 else "no_effect"
+    if response["status"] == "ready":
+        # Reuse the same astrometry path as the inspector. Never trust a file
+        # label or a browser-provided claimed identity as a verified match.
+        points = (
+            detect_stars(job.region(corrected.image))["points"]
+            if sky_header(job.metadata)
+            else []
+        )
+        sky = identify(job.metadata, job.crop, points)
+        response["advisor_report"] = build_report(
+            job.metadata,
+            sky,
+            response["region"],
+            job.crop,
+            (h, w),
+            results,
+            signal=signal_summary(layers.artifacts["diffuse"], region),
+        )
     return response

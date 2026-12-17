@@ -101,7 +101,13 @@ class PaletteProofs(unittest.TestCase):
         for proof in result["candidates"]:
             cfg = replace(job.settings, **proof["parameters"])
             # Values must replay exactly from the existing two-decimal UI controls.
-            self.assertTrue(all(round(v, 2) == v for v in proof["parameters"].values()))
+            self.assertTrue(
+                all(
+                    round(v, 2) == v
+                    for v in proof["parameters"].values()
+                    if isinstance(v, (float, int))
+                )
+            )
             expected = replace(job, settings=cfg).render()
             stride = result["stride"]
             expected = (

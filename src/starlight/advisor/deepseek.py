@@ -55,14 +55,14 @@ def validate(data, report):
     return data
 
 
-def interpret(report, key):
+def request_json(report, key, prompt, validator):
     payload = dict(
         model=MODEL,
         thinking={"type": "disabled"},
         max_tokens=800,
         response_format={"type": "json_object"},
         messages=[
-            {"role": "system", "content": PROMPT},
+            {"role": "system", "content": prompt},
             {
                 "role": "user",
                 "content": json.dumps(report, allow_nan=False, separators=(",", ":")),
@@ -97,10 +97,14 @@ def interpret(report, key):
             or message.get("function_call")
         ):
             raise ValueError
-        return validate(json.loads(message["content"]), report)
+        return validator(json.loads(message["content"]), report)
     except (OSError, HTTPException):
         raise AdvisorError("DeepSeek 连接失败或超时，本地报告仍可用。") from None
     except (KeyError, TypeError, ValueError, IndexError, RecursionError):
         raise AdvisorError("DeepSeek 返回的建议未通过校验，已保留本地报告。") from None
     finally:
         connection.close()
+
+
+def interpret(report, key):
+    return request_json(report, key, PROMPT, validate)

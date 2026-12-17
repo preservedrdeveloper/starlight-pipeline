@@ -6,6 +6,13 @@ from .filters import ease
 
 # Zero weighted luminance under the renderer's RGB luminance weights.
 COOL_CHROMA = (-0.50, -0.10, 0.95)
+# All targets are approximately zero weighted luminance, not measured spectra.
+TARGET_CHROMA = {
+    "blue": COOL_CHROMA,
+    "cyan": (-0.75, 0.45, 0.475),
+    "violet": (0.20, -0.65, 0.7125),
+    "gold": (0.35, 0.10, -0.7125),
+}
 
 
 def palette_weight(broad, light, stars, cfg, *, sensor=None, origin=(0, 0), stride=1):

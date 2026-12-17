@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
-from .palette import COOL_CHROMA, palette_weight
+from .palette import TARGET_CHROMA, palette_weight
 
 
 @dataclass
@@ -155,7 +155,7 @@ def compose(layers, cfg, crop=None, stride=1):
     for j, plane in enumerate(rgb):
         ratio = (broad[j] - color_light) / np.maximum(6, color_light)
         if palette is not None:
-            ratio = mix(ratio, COOL_CHROMA[j], palette)
+            ratio = mix(ratio, TARGET_CHROMA[cfg.palette_target][j], palette)
         cloud = cfg.black[j] + tone * (1 + saturation * np.clip(ratio, -0.78, 1.15))
         star_color = 1 + 0.77 * np.clip(
             (plane - detail[j] - star_luma) / np.maximum(40, star_luma), -0.58, 0.85

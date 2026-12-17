@@ -1102,3 +1102,110 @@ body.view-expanded {
     height: clamp(130px, 27svh, 260px);
   }
 }
+
+#palette_target {
+  min-width: 110px;
+}
+#paletteAdvisorPanel {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge);
+}
+#paletteAdvisorPanel summary {
+  cursor: pointer;
+  color: #cdeaff;
+}
+#paletteAdvisorPayload {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #10131b;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  font-size: 12px;
+}
+#paletteAsk,
+#paletteAdopt {
+  padding: 8px 12px;
+  border: 1px solid #526b84;
+  color: #cdeaff;
+  background: #203348;
+}
+#paletteAdvisorStatus,
+#paletteAdviceResult p {
+  margin: 9px 0;
+  font-size: 13px;
+}
+#paletteAdviceResult {
+  border: 1px solid var(--edge);
+  padding: 12px;
+  border-radius: 8px;
+}
+#paletteAdviceRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+#paletteAdviceRefs a {
+  color: #84d6ff;
+  font-size: 12px;
+}
+#paletteAdviceResult small {
+  display: block;
+  margin: 6px 0 0;
+}
+
+#llmConfig {
+  border: 1px solid #333742;
+  padding: 7px 13px;
+  color: #e1e3e8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#llmSettings input {
+  width: 100%;
+  padding: 10px;
+  margin: 8px 0 12px;
+  background: #151821;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.llmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.llmActions button,
+#paletteKeySetup {
+  border: 1px solid #526b84;
+  padding: 8px 12px;
+}
+#llmSave {
+  background: #203348;
+  color: #cdeaff;
+}
+#llmSettings small {
+  display: block;
+  line-height: 1.7;
+  color: var(--muted);
+}
+#llmSettings a {
+  color: #cdeaff;
+}
+@media (max-width: 650px) {
+  html[data-native="true"] .nav .privacy {
+    display: none;
+  }
+  #llmConfig {
+    margin-left: auto;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  #help {
+    white-space: nowrap;
+  }
+}

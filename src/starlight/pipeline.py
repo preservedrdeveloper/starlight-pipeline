@@ -51,7 +51,7 @@ def prepare(
     *,
     preset: str | Path = "default",
     view: str = "full",
-    overrides: Mapping[str, float] | None = None,
+    overrides: Mapping[str, float | str] | None = None,
     max_pixels: int | None = None,
 ) -> RenderJob:
     """Only a trusted caller (CLI) may explicitly pass a Path for a custom preset."""
@@ -65,7 +65,7 @@ def prepare_rgb(
     *,
     preset: str | Path = "default",
     view: str = "full",
-    overrides: Mapping[str, float] | None = None,
+    overrides: Mapping[str, float | str] | None = None,
 ) -> RenderJob:
     """Accept a linear MasterFrame directly without a FITS write/read cycle."""
     if (

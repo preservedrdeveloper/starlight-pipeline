@@ -27,7 +27,8 @@ def read_frame(path, *, max_pixels=None):
             raise ValueError("Image too large for browser export")
         # Only forward the fields used by the inspector, never location or device ID.
         meta = {
-            k: hdu.header.get(k) for k in ("OBJECT", "EXPTIME", "TOTALEXP", "STACKCNT")
+            k: hdu.header.get(k)
+            for k in ("OBJECT", "EXPTIME", "TOTALEXP", "STACKCNT", "FILTER")
         }
         if "CTYPE1" in hdu.header:
             meta.update(sky_header(hdu.header) or {"CTYPE1": None})
