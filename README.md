@@ -16,6 +16,21 @@ make web
 
 打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。本机暗房的单图上限为 192 MiB 和 1200 万像素。
 
+## 自动识别天体
+
+运行 `make web`，在本机星图暗房打开带天球坐标（WCS）的 RGB FITS。预览下方的「天体识别」会自动列出结果。整个识别过程离线运行，不调用 AI，不上传照片。静态浏览器预览版没有此功能。
+
+- 蓝色标记表示照片中实际检测到、与亮星表唯一匹配的星点。看「匹配偏差」可以了解实测位置离星表预测位置有多远。
+- 金色标记表示画幅内的深空天体星表中心。它只说明位置，不能证明星云或星系在这次曝光里可见。画面可能只包含中心在画外的星云边缘，此时不会列出该星云。
+- 筛选恒星或深空天体，选择目标后点「定位」。标注会避让，选中的目标优先显示。缩放和平移会重新排版。对比模式和背景模型隐藏标注。
+- 「保存标注图」基于当前裁切范围内的完整成片另存 8 位 PNG，保留当前分类和目标优先级。它不截取屏幕缩放区域。「导出 16 位 PNG」和 Drive 的 processed.png 始终是无标注成片。
+
+支持以度为单位、赤经在前的 J2000 或 ICRS TAN 和 TAN-SIP 变换（CD 或 CDELT 与 PC）。堆叠输出沿用实际合成参考帧的天球坐标，忽略站点、设备和拍摄时间等头字段。缺少 WCS 时可换用设备导出的带坐标堆叠 FITS。当前不提供无坐标盲解，支持的视场中心到角点约小于 20°。
+
+识别沿用校正后亮度图上最亮的 250 个候选点，在 2 像素半径内双向排除歧义。至少需要 3 颗匹配星，星点密集时根据随机重合估计提高门槛。未通过核验时保留原有暗房功能。这里的中位偏差只统计已配对的星点，不能代表全图定标精度。星表未校正自行，快速移动的近邻星、过曝星、密集星团和小裁切区域可能漏配。
+
+离线数据包含 41,394 颗亮星和 12,159 个深空天体。列表每类最多展示 80 个目标，优先常用名称和亮天体。详见 [HYG 和 OpenNGC 数据来源、授权与重建说明](src/starlight/astrometry/CATALOG.md)。
+
 ## 归档到 Google Drive
 
 本机网页支持把完成的作品存入自己的 Google Drive。此功能可选，平时启动、调色、堆叠和本地下载都不连接 Google。纯静态预览页不提供归档。本机单用户版由电脑上的 Python 进程持有授权，切勿把这个进程开放到局域网或公网。
@@ -32,7 +47,7 @@ make web
 | 单帧堆叠完成 | stack.toml、report.json | master.fits（拾星合成图） |
 | 从堆叠进入暗房 | processed.png | master.fits、recipe.toml（堆叠与调色配方）、report.json |
 
-原始亮场和外部导入的 FITS 不进上传列表。Master FITS 可包含目标名称、曝光和滤镜信息，配方和报告包含输入摘要、帧序号或质量统计。需要重放堆叠时，请另行保存原始单帧。
+原始亮场和外部导入的 FITS 不进上传列表。Master FITS 可包含目标名称、天球坐标、曝光和滤镜信息，配方和报告包含输入摘要、帧序号或质量统计。需要重放堆叠时，请另行保存原始单帧。
 
 归档只使用「我的云端硬盘 / Starleaf / 自选目录」中带本应用标记的目录。不会修改共享权限。遇到已共享、非本人所有或多个匹配项目会停止。逐个文件分块上传，使用 SHA-256 校验。同名同内容跳过，同名不同内容停止，请换目录另存。已完成的文件不会回滚。网络中断可重新确认，已完成的文件会被核对，未完成的单个文件在新请求中从头上传。请避免多个拾星进程同时写入同一目录。
 
@@ -219,6 +234,7 @@ Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已
 | 设置校验、FITS 和 PNG 读写 | config.py、image_io.py |
 | 数值计算的执行顺序、阶段计时 | core/stages.py |
 | 背景、降噪和星点合成 | core/background.py、core/filters.py、core/render.py |
+| 天球坐标、星表、配对与中文标注 | astrometry/coordinates.py、astrometry/catalog.py、astrometry/identify.py、web/static/sky.js |
 | 直方图、星点检测、诊断视图 | diagnostics/analysis.py、diagnostics/inspection.py |
 | Google Drive 归档与本机授权 | publishing/drive.py、publishing/auth.py、web/drive.py、web/static/drive.js |
 | 堆叠调参、统计报告与模型接口 | advisor/tuning.py、advisor/report.py、advisor/deepseek.py、web/advisor.py |

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starlight-pipeline"
-version = "0.8.0"
+version = "0.9.0"
 description = "Starleaf · Local FITS stacking and non-generative processing"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +25,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 starlight = ["*.toml"]
+"starlight.astrometry" = ["sky.csv.gz", "CATALOG.md"]
 "starlight.web" = ["static/*.html", "static/*.css", "static/*.js", "static/shixing.svg", "static/shixing-icon.svg"]
 
 [tool.ruff]

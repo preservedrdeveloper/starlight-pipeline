@@ -56,7 +56,7 @@ function controls() {
     ? "导出 16 位 PNG"
     : "导出预览 PNG";
   $("quick").hidden = $("developDrive").hidden = !native;
-  $("developDrive").disabled = $("save").disabled;
+  $("developDrive").disabled = $("skySave").disabled = $("save").disabled;
   $("apply").hidden = !native || !dirty;
   $("apply").disabled = loading;
   $("cropRow").hidden = !native || $("preset").value !== "m42" || !info;

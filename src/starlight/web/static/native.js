@@ -14,7 +14,7 @@ async function inspectLocal(file, args) {
         ? await response.text()
         : "本机渲染失败，请检查终端输出",
     );
-  const { info, views, stars, input } = await response.json();
+  const { info, views, stars, input, sky } = await response.json();
   let output;
   for (const [name, view] of Object.entries(views)) {
     const str = atob(view.png);
@@ -25,5 +25,5 @@ async function inspectLocal(file, args) {
     view.bitmap = await createImageBitmap(blob);
     delete view.png;
   }
-  return { info, views, stars, input, output };
+  return { info, views, stars, input, sky, output };
 }

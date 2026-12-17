@@ -7,6 +7,8 @@ import numpy as np
 import png
 from astropy.io import fits
 
+from .astrometry.coordinates import sky_header
+
 
 def read_frame(path, *, max_pixels=None):
     with fits.open(path, memmap=False) as hdus:
@@ -27,6 +29,8 @@ def read_frame(path, *, max_pixels=None):
         meta = {
             k: hdu.header.get(k) for k in ("OBJECT", "EXPTIME", "TOTALEXP", "STACKCNT")
         }
+        if "CTYPE1" in hdu.header:
+            meta.update(sky_header(hdu.header) or {"CTYPE1": None})
         if hdu.header["BITPIX"] == -32:
             meta["float32"] = True
         image = hdu.data.astype(np.float32)

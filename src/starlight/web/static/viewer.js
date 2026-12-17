@@ -32,6 +32,7 @@ const views = stageNames.map((name, i) => {
 
 function clearViews() {
   info = stars = rawStats = null;
+  showSky(null);
   $("toggleInput").checked = false;
   $("toggleInput").disabled = true;
   $("overlay").disabled = true;
@@ -54,6 +55,7 @@ function clearViews() {
 }
 function setFrame(data) {
   info = data.info;
+  showSky(data.sky);
   stars = data.stars;
   rawStats = data.input;
   $("toggleInput").disabled = !rawStats;
@@ -184,6 +186,12 @@ function draw() {
       ctx.stroke();
     }
   }
+  if (
+    !compare &&
+    stage !== 1 &&
+    $("skyToggle").getAttribute("aria-pressed") === "true"
+  )
+    paintSky(ctx, w, h, w / 2 - cx * width, h / 2 - cy * height, zoom, false);
   $("scale").textContent = Math.round(zoom * 100) + "%";
 }
 function fit(cover = false) {

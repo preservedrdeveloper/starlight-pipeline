@@ -10,6 +10,7 @@
     <script defer src="engine.js"></script>
     <script defer src="histogram.js"></script>
     <script defer src="viewer.js"></script>
+    <script defer src="sky.js"></script>
     <script defer src="native.js"></script>
     <script defer src="drive.js"></script>
     <script defer src="studio.js"></script>
@@ -336,6 +337,30 @@
           <div id="modelNote" hidden></div>
           <span id="busy" role="status"></span>
         </div>
+        <section id="skyPanel" hidden aria-label="天体识别">
+          <div class="skyBar">
+            <h2>天体识别</h2>
+            <span id="skySummary" role="status"></span>
+            <button id="skyToggle" aria-pressed="true">中文标注</button>
+          </div>
+          <div id="skyTools" hidden>
+            <div class="skyBar">
+              <select id="skyKind" aria-label="天体分类">
+                <option value="all">全部天体</option>
+                <option value="deep">深空天体</option>
+                <option value="stars">匹配恒星</option>
+              </select>
+              <select id="skyObject" aria-label="天体列表"></select>
+              <button id="skyFocus">定位</button>
+              <button id="skySave">保存标注图</button>
+            </div>
+            <div id="skyDetail"></div>
+            <small
+              >蓝色为实测匹配，金色为星表中心，未必可见。标注随缩放避让。</small
+            >
+            <small>HYG 4.1 · OpenNGC · CC BY-SA 4.0</small>
+          </div>
+        </section>
         <div class="pipeline">
           <h2>处理流程</h2>
           <span id="caption"></span>
@@ -452,6 +477,17 @@
     <dialog id="guide">
       <button id="close" aria-label="关闭">×</button>
       <div id="batchGuide" hidden>
+        <h2>天体识别</h2>
+        <p>
+          拾星用 FITS 的 WCS
+          把星表投影到照片上，核对实测星点后显示天体。没有可靠坐标时不会根据文件名猜测。列表可按类别筛选，选中后点「定位」放大查看。背景模型和对比模式隐藏标注。
+        </p>
+        <p>
+          「保存标注图」单独导出当前画幅的 8
+          位成片，保留原始分辨率，优先标注所选天体。常规 16 位 PNG
+          不含标注。星表数据节选自 David Nash 的 HYG 4.1 和 Mattia Verga 的
+          OpenNGC，按 CC BY-SA 4.0 分享。
+        </p>
         <h2>收藏观测成果</h2>
         <p>
           在暗房完成渲染或单帧堆叠后，可选「归档到 Google

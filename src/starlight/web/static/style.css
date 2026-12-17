@@ -878,3 +878,64 @@ code {
 #driveLink {
   color: #90dcda;
 }
+
+#skyPanel {
+  margin-top: 12px;
+  padding: 12px 15px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--panel);
+}
+.skyBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.skyBar h2 {
+  font-size: 14px;
+}
+#skySummary,
+#skyDetail {
+  color: var(--muted);
+  font-size: 12px;
+}
+#skyToggle {
+  margin-left: auto;
+}
+#skyToggle[aria-pressed="true"] {
+  color: var(--accent);
+}
+#skyTools .skyBar {
+  margin: 10px 0 8px;
+}
+#skyTools select {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+#skyObject {
+  flex: 1 1 150px;
+}
+#skyPanel button {
+  font-size: 13px;
+  border: 1px solid #454957;
+  padding: 5px 9px;
+}
+#skyTools small {
+  display: inline-block;
+  margin-right: 8px;
+}
+#skyDetail {
+  color: var(--text);
+}
+@media (max-width: 520px) {
+  #skySummary {
+    order: 3;
+    width: 100%;
+  }
+  #skyTools .skyBar {
+    display: grid;
+    grid-template-columns: 1fr 1.55fr;
+  }
+}

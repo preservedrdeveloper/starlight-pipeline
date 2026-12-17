@@ -17,6 +17,7 @@ from flask import Flask
 from playwright.sync_api import expect, sync_playwright
 from stack_fixture import lights
 from test_pipeline import fixture
+from test_sky import field
 from werkzeug.serving import make_server
 
 from starlight.config import Settings
@@ -194,6 +195,58 @@ class Studio(TestCase):
         page.locator("#stars").fill("0.5")
         expect(page.locator("#developDrive")).to_be_disabled()
         self.assertFalse(failures)
+
+    def test_identify_offline_and_export(self):
+        page, errors, requests = self.open_workspace(app, True)
+        picker = page.locator("#picker")
+        picker.set_input_files(
+            {
+                "name": "test.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": field(),
+            }
+        )
+        expect(page.locator("#skySave")).to_be_enabled(timeout=25000)
+        expect(page.locator("#skySummary")).to_contain_text("中位偏差")
+        expect(page.locator("#skyObject")).to_contain_text("猎户座大星云")
+        original = page.locator("#screen").evaluate("e => e.toDataURL()")
+        page.locator("#skyToggle").click()
+        self.assertNotEqual(
+            original, page.locator("#screen").evaluate("e => e.toDataURL()")
+        )
+        page.locator("#skyKind").select_option("stars")
+        expect(page.locator("#skyDetail")).to_contain_text("匹配偏差")
+        page.locator("#skyFocus").click()
+        expect(page.locator("#skyToggle")).to_have_attribute("aria-pressed", "true")
+        page.locator("#skyKind").select_option("deep")
+        expect(page.locator("#skyDetail")).to_contain_text("星表中心")
+        for button, depth in [("#skySave", 8), ("#save", 16)]:
+            with page.expect_download() as file:
+                page.locator(button).click()
+            w, h, _, meta = png.Reader(bytes=file.value.path().read_bytes()).read()
+            self.assertEqual((w, h, meta["bitdepth"]), (640, 800, depth))
+        page.set_viewport_size({"width": 360, "height": 780})
+        self.assertFalse(
+            page.evaluate("document.documentElement.scrollWidth > innerWidth")
+        )
+        buf = BytesIO()
+        fits.writeto(buf, fixture(), fits.Header({"OBJECT": "M42"}))
+        picker.set_input_files(
+            {
+                "name": "m42.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#skySummary")).to_contain_text("未找到 WCS", timeout=15000)
+        expect(page.locator("#skyTools")).to_be_hidden()
+        expect(page.locator("#skyObject option")).to_have_count(0)
+        self.assertFalse(errors)
+        self.assertEqual(
+            [u[len(page.url) :].split("?")[0] for m, u in requests if m == "POST"],
+            ["inspect", "inspect"],
+        )
+        self.assertTrue(all(u.startswith(page.url) for m, u in requests))
 
     def test_stack_to_develop(self):
         page, failures, requests = self.open_workspace(app, True)

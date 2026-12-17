@@ -9,12 +9,13 @@ from .models import MasterFrame
 
 
 def write_master(stream, master: MasterFrame):
-    hdr = fits.Header(master.metadata)
+    hdr = fits.Header()
     hdr["STACKALG"] = master.report["options"]["method"]
     hdr["REFINDEX"] = master.report["reference"]
     hdr["CLIPSIG"] = (
         master.report["options"]["sigma"] if master.report["clipping_active"] else 0.0
     )
+    hdr.update(master.metadata)
     fits.HDUList(
         [
             fits.PrimaryHDU(master.image, header=hdr),

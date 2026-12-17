@@ -103,6 +103,8 @@ def stack_analyzed(
         k: header[k] for k in ("OBJECT", "FILTER", "EXPTIME") if header[k] is not None
     }
     meta.update(STACKCNT=len(aligned), TOTALEXP=report["seconds"])
+    # Output pixels are on the selected reference grid, even after rebasing.
+    meta.update(aligned[0].frame.wcs)
     return MasterFrame(image, coverage, rejection, meta, report)
 
 

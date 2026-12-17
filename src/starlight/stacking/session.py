@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
+from ..astrometry.coordinates import sky_header
 from .models import Frame, Source
 
 PATTERNS = {"RGGB", "GRBG", "GBRG", "BGGR"}
@@ -74,6 +75,7 @@ def inspect_frame(source: Source) -> Frame:
         meta,
         calibration,
         date_obs=str(hdr.get("DATE-OBS", "")),
+        wcs=sky_header(hdr),
     )
 
 

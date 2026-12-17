@@ -82,6 +82,7 @@ class Frame:
     calibration: str
     fingerprint: bytes = b""
     date_obs: str = ""
+    wcs: dict = field(default_factory=dict)
 
 
 @dataclass

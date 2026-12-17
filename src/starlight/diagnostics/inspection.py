@@ -5,6 +5,7 @@ from math import ceil, isfinite
 
 import numpy as np
 
+from ..astrometry.identify import identify
 from ..image_io import encode_png
 from ..pipeline import RenderJob, StageResult
 from .analysis import detect_stars, histogram
@@ -66,6 +67,9 @@ def inspect_job(job: RenderJob):
                 report["input"] = histogram(np.clip(data, 0, 65535), 16)
             if stage.name == "corrected":
                 report["stars"] = detect_stars(data)
+                report["sky"] = identify(
+                    job.metadata, job.crop, report["stars"]["points"]
+                )
                 # Subtraction at sampled coordinates recovers the fitted model.
                 model = source - sampled
                 lo, hi = np.percentile(model, [1, 99])
