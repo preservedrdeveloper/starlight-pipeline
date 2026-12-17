@@ -643,12 +643,13 @@
           required
         />
         <div class="llmActions">
-          <button id="llmSave" type="submit">保存本次会话</button>
-          <button id="llmClear" type="button" disabled>清除会话密钥</button>
+          <button id="llmSave" type="submit">保存到本机</button>
+          <button id="llmClear" type="button" disabled>清除本机密钥</button>
         </div>
       </form>
       <small
-        >密钥仅保留在本机服务内存，重启后清除，不写入浏览器或项目配置。清除后仍可使用环境变量
+        >密钥保存在本机 ./config/deepseek.key（已加入 Git
+        忽略及打包排除列表），重启仍有效。不会写入浏览器存储。清除后仍可使用环境变量
         DEEPSEEK_API_KEY。仅确认发送报告时调用 DeepSeek（按量计费）。</small
       >
       <p id="llmMessage" role="status"></p>

@@ -4,6 +4,7 @@ import json
 import os
 from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
@@ -264,7 +265,9 @@ class ProviderTests(TestCase):
     @patch.dict(os.environ, DEEPSEEK_API_KEY="test-key")
     @patch("starlight.web.advisor.interpret")
     def test_same_origin_preview_confirmation_and_no_lock_during_network(self, remote):
-        app = create_app()
+        config = TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        app = create_app(config_dir=Path(config.name))
         c = app.test_client()
         cache = app.extensions["stack_cache"]
         self.addCleanup(cache.clear)

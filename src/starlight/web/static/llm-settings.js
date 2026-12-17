@@ -7,12 +7,12 @@ const llmSettingsUI = (() => {
   let pending = false;
   function present(status) {
     $("llmStatus").textContent =
-      status.source === "session"
-        ? "已配置 · 本次服务会话（尚未验证密钥有效性）"
+      status.source === "file"
+        ? "已配置 · 本机配置文件（尚未验证密钥有效性）"
         : status.source === "environment"
           ? "已配置 · 环境变量（尚未验证密钥有效性）"
           : "未配置 · 本地功能仍可使用";
-    $("llmClear").disabled = status.source !== "session";
+    $("llmClear").disabled = status.source !== "file";
     window.dispatchEvent(
       new CustomEvent("llm-config-changed", { detail: status }),
     );
@@ -41,8 +41,8 @@ const llmSettingsUI = (() => {
       if (body)
         $("llmMessage").textContent =
           body.action === "set"
-            ? "已保存，不会自动发送报告。"
-            : "已清除会话密钥。";
+            ? "已保存到本机，重启后仍有效。不会自动发送报告。"
+            : "已删除本机密钥。";
     } catch {
       $("llmMessage").textContent = "配置请求失败，请重新打开设置确认状态。";
     } finally {

@@ -17,11 +17,14 @@ from .stacking import batch
 STATIC = Path(__file__).with_name("static")
 
 
-def create_app() -> Flask:
+def create_app(*, config_dir: Path | None = None) -> Flask:
     application = Flask(__name__, static_folder="static", static_url_path="")
     application.config.update(
         MAX_CONTENT_LENGTH=192 * 1024**2,
         MAX_BATCH_BYTES=12 * 1024**3,
+        LLM_CONFIG_DIR=Path(config_dir).absolute()
+        if config_dir is not None
+        else Path.cwd() / "config",
         TRUSTED_HOSTS=["127.0.0.1", "localhost"],
     )
     application.extensions["render_lock"] = Lock()

@@ -87,7 +87,11 @@ class Studio(TestCase):
             evidence=["stars"],
             changes={"keep": 0.8, "sigma": 5, "iterations": 4, "method": "mean"},
         )
-        page, failures, requests = self.open_workspace(create_app(), True)
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        page, failures, requests = self.open_workspace(
+            create_app(config_dir=Path(config.name)), True
+        )
         page.locator("#stackTab").click()
         with tempfile.TemporaryDirectory() as root:
             files = sequence(Path(root))
@@ -112,7 +116,7 @@ class Studio(TestCase):
             expect(page.locator("#llmStatus")).to_contain_text("环境变量")
             page.locator("#llmKey").fill("stack-ui-fixture-key")
             page.locator("#llmSave").click()
-            expect(page.locator("#llmStatus")).to_contain_text("本次服务会话")
+            expect(page.locator("#llmStatus")).to_contain_text("本机配置文件")
             page.locator("#llmClose").click()
             remote.assert_not_called()
             page.locator("#askDeepSeek").click()
@@ -678,7 +682,11 @@ class Studio(TestCase):
             "check": "检查星点和背景。",
             "references": ["hubble_filters"],
         }
-        page, failures, requests = self.open_workspace(create_app(), True)
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        page, failures, requests = self.open_workspace(
+            create_app(config_dir=Path(config.name)), True
+        )
         raw = rose_fixture()
         buf = BytesIO()
         fits.writeto(buf, raw, fits.Header({"OBJECT": "NGC2244", "FILTER": "LP"}))

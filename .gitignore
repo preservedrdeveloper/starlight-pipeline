@@ -32,3 +32,6 @@ client_secret*.json
 drive-token.json
 credentials.json
 token.json
+
+# Private local application settings (including API keys)
+/config/

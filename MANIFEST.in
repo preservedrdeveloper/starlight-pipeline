@@ -1,3 +1,6 @@
 include Makefile
 recursive-include examples *.py
 recursive-include tests *.py *.mjs
+
+# Never package local credentials.
+prune config
