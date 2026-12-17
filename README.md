@@ -31,6 +31,17 @@ make web
 
 离线数据包含 41,394 颗亮星和 12,159 个深空天体。列表每类最多展示 80 个目标，优先常用名称和亮天体。详见 [HYG 和 OpenNGC 数据来源、授权与重建说明](src/starlight/astrometry/CATALOG.md)。
 
+## 艺术排版与 ChatGPT 提示词
+
+在本机暗房打开已通过坐标核验的 FITS，完成调色和裁切后，在「天体识别」中选好分类与主角，点「艺术排版」。排版使用当前裁切范围内的完整成片，不受暗房的平移和缩放影响。候选包括主角和当前分类中最多两个配角，优先有常用名称的天体。深空目标仅代表星表中心，请自行判断是否值得标注。
+
+1. 选「相册版」让主角只出现在标题里，或选「只放标题」「标注」对比。展开「微调文字与引线」选择标题位置、字体、色调、各条引线方向和可选中文题记。位置不足时会提示省略的目标。
+2. 可选「用 ChatGPT 试排」。检查提示词后点「复制提示词」，自行粘贴到聊天窗口。可追加审美偏好，例如「主角只放在标题，保留两侧留白」。只需发送文字。复制受限时按提示手动复制。
+3. 粘贴返回的 JSON，点「预览方案」。程序只接受当前画幅模板中的键、限定选项和最多 24 个汉字、空格或中文标点。画幅编号基于尺寸和候选天体的相对位置等信息，用于减少误用。选错主角、方案过期或格式错误时请重新复制模板。早期独立小样的 JSON 缺少画幅编号，需要重新生成。
+4. 用「看底图」「原尺寸」检查结果。不满意可微调或撤销上一次修改，确认后点「保存相册 PNG」。输出 starleaf-album.png，按当前画幅原尺寸另存 8 位 PNG。关闭面板后可继续编辑，换图、重新处理或切换候选组合时会重置方案。常规 16 位 PNG 与 Drive 归档内容不变。
+
+本功能无需 API 密钥，不发送网络请求。提示词只包含画幅比例和编号、候选目标的名称、编号、位置来源、归一化坐标与排版模板，不含照片、像素、文件名、拍摄地点、FITS 头或手写题记。聊天服务只能根据这段文字给出建议。天体名称及锚点由本地星表和实测结果决定，浏览器在独立画布上排字和绘制引线。不同设备的可用字体会影响排版。
+
 ## 归档到 Google Drive
 
 本机网页支持把完成的作品存入自己的 Google Drive。此功能可选，平时启动、调色、堆叠和本地下载都不连接 Google。纯静态预览页不提供归档。本机单用户版由电脑上的 Python 进程持有授权，切勿把这个进程开放到局域网或公网。
@@ -235,6 +246,7 @@ Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已
 | 数值计算的执行顺序、阶段计时 | core/stages.py |
 | 背景、降噪和星点合成 | core/background.py、core/filters.py、core/render.py |
 | 天球坐标、星表、配对与中文标注 | astrometry/coordinates.py、astrometry/catalog.py、astrometry/identify.py、web/static/sky.js |
+| 相册方案与校验、绘制、交互 | web/static/album.js、album-paint.js、album-ui.js |
 | 直方图、星点检测、诊断视图 | diagnostics/analysis.py、diagnostics/inspection.py |
 | Google Drive 归档与本机授权 | publishing/drive.py、publishing/auth.py、web/drive.py、web/static/drive.js |
 | 堆叠调参、统计报告与模型接口 | advisor/tuning.py、advisor/report.py、advisor/deepseek.py、web/advisor.py |

@@ -221,6 +221,88 @@ class Studio(TestCase):
             self.assertLessEqual(right, 320)
         self.assertFalse(errors)
 
+    def test_album_layout_stays_offline_and_leaves_output_unchanged(self):
+        page, errors, requests = self.open_workspace(app, True)
+        page.locator("#picker").set_input_files(
+            dict(
+                name="private.fit", mimeType="application/octet-stream", buffer=field()
+            )
+        )
+        expect(page.locator("#albumOpen")).to_be_enabled(timeout=25000)
+
+        def save(selector):
+            with page.expect_download() as download:
+                page.locator(selector).click()
+            return download.value.path().read_bytes()
+
+        clean = save("#save")
+        start = len(requests)
+        page.locator("#albumOpen").click()
+        page.locator("#albumAI summary").click()
+        prompt = page.locator("#albumPrompt").input_value()
+        for excluded in (
+            "PRIVATE",
+            "SITELAT",
+            "private.fit",
+            "base64",
+            "data:",
+            "TELESCOP",
+        ):
+            self.assertNotIn(excluded, prompt)
+        page.evaluate("""() => Object.defineProperty(navigator,"clipboard", {
+            value: {writeText: async text => {window.copied=text}}
+        })""")
+        page.locator("#albumCopy").click()
+        self.assertEqual(page.evaluate("window.copied"), prompt)
+        proposal = json.loads(prompt.splitlines()[-1])
+        self.assertEqual(proposal["M42"], "off")
+        self.assertEqual(page.locator("#albumSkipped").inner_text(), "")
+        original = save("#albumSave")
+        w, h, _, meta = png.Reader(bytes=original).read()
+        self.assertEqual((w, h, meta["bitdepth"]), (640, 800, 8))
+        proposal.update(caption="星光入梦。", title="top", tone="silver")
+        text = json.dumps(proposal)
+        page.locator("#albumReply").fill(text)
+        page.locator("#albumApply").click()
+        expect(page.locator("#albumCaption")).to_have_value("星光入梦。")
+        revised = save("#albumSave")
+        self.assertNotEqual(revised, original)
+        page.locator("#albumReply").fill(json.dumps(dict(proposal, run="stack")))
+        page.locator("#albumApply").click()
+        expect(page.locator("#albumStatus")).to_contain_text("保留原排版")
+        self.assertEqual(save("#albumSave"), revised)
+        page.locator("#albumUndo").click()
+        self.assertEqual(save("#albumSave"), original)
+        page.locator("#albumBare").click()
+        expect(page.locator("#albumSave")).to_be_disabled()
+        page.locator("#albumBare").click()
+        page.locator("#albumManual summary").click()
+        page.locator("#layout-M42").select_option("right")
+        page.locator("#albumCaption").fill("仅本地")
+        page.locator("#albumCaption").press("Tab")
+        self.assertEqual(page.locator("#albumPrompt").input_value(), prompt)
+        page.set_viewport_size({"width": 360, "height": 770})
+        page.locator("#albumZoom").click()
+        self.assertTrue(
+            page.locator("#albumDialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        )
+        page.locator("#albumClose").click()
+        page.locator("#skyKind").select_option("stars")
+        page.locator("#albumOpen").click()
+        expect(page.locator("#albumReply")).to_have_value("")
+        page.locator("#albumAI summary").click()
+        page.locator("#albumReply").fill(text)
+        page.locator("#albumApply").click()
+        expect(page.locator("#albumStatus")).to_contain_text("画幅")
+        page.keyboard.press("Escape")
+        self.assertEqual(save("#save"), clean)
+        self.assertFalse(
+            [url for _, url in requests[start:] if not url.startswith("blob:")]
+        )
+        page.locator("#reset").click()
+        expect(page.locator("#albumOpen")).to_be_disabled()
+        self.assertFalse(errors)
+
     def test_identify_offline_and_export(self):
         page, errors, requests = self.open_workspace(app, True)
         picker = page.locator("#picker")

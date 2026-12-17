@@ -1,0 +1,185 @@
+#albumOpen {
+  color: var(--accent);
+}
+#albumDialog {
+  width: min(1100px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+}
+#albumDialog::backdrop {
+  background: #03050adb;
+}
+.albumBar,
+.albumRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.albumBar {
+  height: 56px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--edge);
+}
+#albumDialog h2 {
+  font-size: 15px;
+}
+#albumTitle {
+  flex: none;
+}
+#albumSubject {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#albumClose {
+  margin-left: auto;
+  font-size: 24px;
+  width: 32px;
+}
+.albumBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 354px;
+  height: min(780px, 94dvh - 60px);
+}
+.albumProof {
+  position: relative;
+  background: #07090e;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  padding: 12px;
+  gap: 10px;
+}
+#albumCanvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+  min-width: 0;
+}
+.albumEditor {
+  overflow: auto;
+  padding: 20px;
+  min-width: 0;
+}
+.albumBody button {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid #414655;
+}
+.albumRow {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.albumRow button {
+  flex: 1 0 auto;
+}
+.albumBody button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #302713;
+  border-color: #907037;
+}
+.albumEditor p,
+.albumEditor label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.albumEditor details {
+  padding: 15px 0;
+  border-top: 1px solid var(--edge);
+}
+.albumEditor summary {
+  cursor: pointer;
+}
+.albumEditor label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.albumEditor select {
+  min-width: 100px;
+  color: var(--text);
+}
+.albumEditor textarea,
+#albumCaption {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+  padding: 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid #414655;
+  border-radius: 7px;
+  margin-bottom: 8px;
+}
+.albumFoot {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+}
+#albumStatus,
+#albumSkipped {
+  font-size: 13px;
+  color: #e8ca8c;
+  overflow-wrap: anywhere;
+}
+#albumSave {
+  color: #241805;
+  background: var(--accent);
+  border-color: var(--accent);
+  flex-grow: 3;
+}
+#albumSave:hover:enabled {
+  background: var(--accent-hover);
+}
+@media (max-width: 750px) {
+  .albumBody {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 41%) minmax(0, 1fr);
+  }
+  .albumEditor {
+    padding: 14px;
+  }
+  .albumProof {
+    padding: 6px;
+    gap: 4px;
+  }
+  .albumBody button {
+    padding: 6px 9px;
+  }
+  #albumOpen {
+    grid-column: 1/-1;
+  }
+}
+@media (max-height: 540px) and (min-width: 560px) {
+  .albumBody {
+    grid-template-columns: minmax(0, 1fr) 310px;
+    grid-template-rows: 1fr;
+  }
+}
+#albumView {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+#albumCanvas {
+  display: block;
+}
+#albumView.actual #albumCanvas {
+  width: auto;
+  height: auto;
+  margin: auto;
+}
+.albumViewButtons {
+  display: flex;
+  gap: 8px;
+}

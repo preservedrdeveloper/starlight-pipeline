@@ -56,7 +56,8 @@ function controls() {
     ? "导出 16 位 PNG"
     : "导出预览 PNG";
   $("quick").hidden = $("developDrive").hidden = !native;
-  $("developDrive").disabled = $("skySave").disabled = $("save").disabled;
+  for (const key of ["albumOpen", "skySave", "developDrive"])
+    $(key).disabled = $("save").disabled;
   $("apply").hidden = !native || !dirty;
   $("apply").disabled = loading;
   $("cropRow").hidden = !native || $("preset").value !== "m42" || !info;
@@ -227,7 +228,7 @@ window.ondragleave = () => $("drop").classList.remove("over");
 window.ondrop = (e) => {
   e.preventDefault();
   window.ondragleave();
-  if ($("driveDialog").open) return;
+  if ($("driveDialog").open || $("albumDialog").open) return;
   if (native && (!$("stackPanel").hidden || e.dataTransfer.files.length > 1)) {
     stackWorkspace.importFiles(e.dataTransfer.files);
   } else if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);

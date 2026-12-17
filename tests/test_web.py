@@ -34,7 +34,16 @@ class Web(unittest.TestCase):
     def test_ui(self):
         for route in ("/", "/index.html"):
             self.assertIn(b'data-native="true"', self.client.get(route).data)
-        for asset in ("engine.js", "studio.js", "style.css", "worker.js"):
+        for asset in (
+            "engine.js",
+            "studio.js",
+            "style.css",
+            "worker.js",
+            "album.js",
+            "album-paint.js",
+            "album-ui.js",
+            "album.css",
+        ):
             with self.client.get("/" + asset) as response:
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("no-store", response.cache_control)

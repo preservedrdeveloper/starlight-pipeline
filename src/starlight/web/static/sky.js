@@ -3,6 +3,7 @@
 let catalogObjects = [],
   visibleObjects = [];
 function showSky(sky) {
+  albumStudio.reset();
   catalogObjects = sky?.objects ?? [];
   visibleObjects = [];
   const panel = $("skyPanel");

@@ -11,6 +11,10 @@
     <script defer src="histogram.js"></script>
     <script defer src="viewer.js"></script>
     <script defer src="sky.js"></script>
+    <script defer src="album.js"></script>
+    <script defer src="album-paint.js"></script>
+    <script defer src="album-ui.js"></script>
+    <link rel="stylesheet" href="album.css" />
     <script defer src="native.js"></script>
     <script defer src="drive.js"></script>
     <script defer src="studio.js"></script>
@@ -31,7 +35,7 @@
           d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
         />
       </symbol>
-      <symbol id="reset" viewBox="0 0 24 24">
+      <symbol id="resetIcon" viewBox="0 0 24 24">
         <path d="M4 11a8 8 0 1 1 2 7M4 4v7h7" />
       </symbol>
       <symbol id="compare" viewBox="0 0 24 24">
@@ -353,6 +357,9 @@
               <select id="skyObject" aria-label="天体列表"></select>
               <button id="skyFocus">定位</button>
               <button id="skySave">保存标注图</button>
+              <button id="albumOpen" aria-haspopup="dialog" disabled>
+                艺术排版
+              </button>
             </div>
             <div id="skyDetail"></div>
             <small
@@ -414,7 +421,7 @@
             <svg><use href="#tune" /></svg>处理参数
           </h2>
           <button id="reset">
-            <svg><use href="#reset" /></svg>重置
+            <svg><use href="#resetIcon" /></svg>重置
           </button>
         </div>
         <div id="sliders"></div>
@@ -446,6 +453,83 @@
         </div>
       </aside>
     </main>
+    <dialog id="albumDialog" aria-labelledby="albumTitle">
+      <div class="albumBar">
+        <h2 id="albumTitle">艺术排版</h2>
+        <small id="albumSubject"></small>
+        <button id="albumClose" aria-label="关闭艺术排版">×</button>
+      </div>
+      <div class="albumBody">
+        <div class="albumProof">
+          <div id="albumView">
+            <canvas
+              id="albumCanvas"
+              width="1"
+              height="1"
+              aria-label="相册版成片预览"
+            ></canvas>
+          </div>
+          <div class="albumViewButtons">
+            <button id="albumBare" aria-pressed="false">看底图</button>
+            <button id="albumZoom" aria-pressed="false">原尺寸</button>
+          </div>
+        </div>
+        <section class="albumEditor">
+          <h2>相册样式</h2>
+          <div class="albumRow">
+            <button data-layout="album">相册版</button>
+            <button data-layout="minimal">只放标题</button>
+            <button data-layout="full" id="albumFull">三处标注</button>
+          </div>
+          <p>相册版把主角写进标题，只给配角加引线。深空标注指向星表中心。</p>
+          <details id="albumManual">
+            <summary>微调文字与引线</summary>
+            <div id="albumFields"></div>
+            <label for="albumCaption"
+              >题记 · 可选，最多 24 个汉字或中文标点</label
+            >
+            <input
+              id="albumCaption"
+              autocomplete="off"
+              placeholder="输入后按回车或移开焦点"
+            />
+          </details>
+          <details id="albumAI">
+            <summary>用 ChatGPT 试排</summary>
+            <p>
+              只复制下面的文字到对话。包含天体名称、相对位置和排版要求，不含照片、地点或自填题记。拾星不会自动发送。
+            </p>
+            <textarea
+              id="albumPrompt"
+              aria-label="排版提示词"
+              readonly
+              rows="4"
+            ></textarea>
+            <button id="albumCopy">复制提示词</button>
+            <label for="albumReply">粘贴 ChatGPT 返回的 JSON</label>
+            <textarea
+              id="albumReply"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="只接受当前画幅的排版方案"
+              rows="4"
+            ></textarea>
+            <button id="albumApply">预览方案</button>
+          </details>
+          <div class="albumFoot">
+            <div id="albumStatus" role="status"></div>
+            <div id="albumSkipped" role="status"></div>
+            <div class="albumRow">
+              <button id="albumUndo">撤销</button>
+              <button id="albumSave">
+                <svg><use href="#download" /></svg>保存相册 PNG
+              </button>
+            </div>
+            <small>按当前画幅另存 8 位 PNG，16 位成片保持不变。</small>
+          </div>
+        </section>
+      </div>
+    </dialog>
     <dialog id="driveDialog" aria-labelledby="driveTitle">
       <button id="driveClose" aria-label="关闭归档">×</button>
       <h2 id="driveTitle">归档到 Google Drive</h2>
@@ -487,6 +571,10 @@
           位成片，保留原始分辨率，优先标注所选天体。常规 16 位 PNG
           不含标注。星表数据节选自 David Nash 的 HYG 4.1 和 Mattia Verga 的
           OpenNGC，按 CC BY-SA 4.0 分享。
+        </p>
+        <p>
+          选好天体后点「艺术排版」，用相册预设或手动微调。也可以复制提示词，粘贴
+          ChatGPT 返回的 JSON 预览。只有点击「保存相册 PNG」才会另存排版图。
         </p>
         <h2>收藏观测成果</h2>
         <p>
