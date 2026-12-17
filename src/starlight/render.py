@@ -1,0 +1,97 @@
+"""Compress the core and stretch faint wings independently, then combine the stars."""
+
+import numpy as np
+
+from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
+
+
+def render(rgb, diffuse, detail, cfg):
+    light = luminance(rgb)
+    sky = luminance(diffuse)
+    residual = light - luminance(detail)
+    avg = blur(sky, 7)
+    # A broad bright region needs a different tone curve from an isolated star.
+    core = ease((blur(ease((light - 24) / 62), 7) - 0.08) / 0.82)
+    local = blur(light, 1)
+    thick = mix(
+        mix(local, box(light, 1), 0.14 + 0.86 * ease((local - 110) / 240)),
+        light,
+        0.07 + 0.82 * ease((local - 100) / 580),
+    )
+    density, smooth = smoother(robust_weights(residual / (11 * cfg.noise_scale)), 10)
+    broad = np.stack(
+        [
+            mix(plane, smooth(raw), ease(density * 3.8))
+            for plane, raw in zip(diffuse, rgb)
+        ]
+    )
+    nebula = mix(
+        mix(luminance(broad), sky, 0.48 + 0.52 * ease((avg - 0.2) / 10)),
+        luminance(detail),
+        0.09 + 0.79 * ease((avg - 0.5) / 30),
+    )
+    excess = light - nebula
+    low = blur(residual, 1)
+    confidence = ease((low - 0.35) / 7.4) * ease((box(residual, 2) + 0.3) / 5)
+    stars = np.maximum(0, mix(excess, low, 0.34)) * (0.03 + 0.97 * confidence)
+    value = mix(nebula + np.minimum(0, excess) * 0.07, thick, core)
+    del local, thick, excess, confidence, residual, low, nebula, smooth, density, sky
+
+    # Keep the stretch monotone before adding bounded multiscale contrast.
+    t = np.arcsinh(np.maximum(value, 0) / cfg.stretch)
+    context = blur(np.arcsinh(np.maximum(light, 0) / cfg.stretch), 12)
+    contrast = np.zeros_like(t)
+    previous = t
+    for radius, gain in [(2, 0.72), (9, 0.60), (36, 0.48), (104, 0.24)]:
+        band = blur(t, radius)
+        contrast += (previous - band) * gain
+        previous = band
+    strength = ease((avg - 0.5) / 12)
+    q = t + np.clip(contrast, -0.93, 1.15) * strength * cfg.contrast
+    tone = (q * 32.6 - np.maximum(0, t - 4.05) * 12.2) * (
+        0.55 + 0.45 * strength
+    ) + np.minimum(0, value) * 2.3
+    tone += core * (
+        13 * np.clip(t - context, -0.8, 1.7) * cfg.contrast
+        - 22 * ease((context - 4.7) / 2.8) * cfg.highlights
+    )
+    del contrast, band, previous, context, strength, t, q
+
+    # More chroma smoothing in faint areas. White balance affects diffuse light only.
+    for j, plane in enumerate(rgb):
+        part = mix(
+            mix(broad[j], diffuse[j], 0.14 + 0.86 * ease((avg - 10) / 30)),
+            detail[j],
+            0.74 * ease((avg - 12) / 66),
+        )
+        broad[j] = (
+            mix(
+                part,
+                mix(blur(plane, 1), plane, 0.52 * ease((value - 270) / 1100)),
+                0.01 + 0.91 * ease((value - 25) / 145),
+            )
+            * cfg.balance[j]
+        )
+    color_light = luminance(broad)
+    saturation = (
+        cfg.saturation
+        * ease((avg - 0.65) / 8)
+        * (0.96 - 0.32 * ease((tone - 90) / 144))
+    )
+    star_luma = light - luminance(detail)
+    star_tone = cfg.stars * 64 * np.arcsinh(stars / 22)
+    out = np.empty(rgb.shape, dtype=np.uint16)
+    for j, plane in enumerate(rgb):
+        ratio = (broad[j] - color_light) / np.maximum(6, color_light)
+        cloud = cfg.black[j] + tone * (1 + saturation * np.clip(ratio, -0.78, 1.15))
+        star_color = 1 + 0.77 * np.clip(
+            (plane - detail[j] - star_luma) / np.maximum(40, star_luma), -0.58, 0.85
+        )
+        peak = star_tone * star_color
+        peak = np.where(peak > 144, 144 + 111 * np.tanh((peak - 144) / 130), peak)
+        cloud = np.maximum(
+            3, np.where(cloud > 188, 188 + 66 * np.tanh((cloud - 188) / 76), cloud)
+        )
+        combined = cloud + (255 - cloud) * peak / 255 * (1 - core)
+        out[j] = np.clip(combined, 0, 255) * 257 + 0.5
+    return out

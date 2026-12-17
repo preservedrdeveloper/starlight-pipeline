@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starlight-pipeline"
+version = "0.1.0"
+description = "Non-generative processing of stacked Seestar RGB FITS images"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "astropy>=6", "pypng>=0.20220715.0"]
+
+[project.scripts]
+starlight = "starlight.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+starlight = ["*.toml"]

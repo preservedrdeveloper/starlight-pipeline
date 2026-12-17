@@ -1,0 +1,16 @@
+# Seestar S30 Pro, native 2160 x 3840 portrait frame. Origin at top left.
+# The ellipse is excluded from background sampling. Fractions of width and height.
+exclude = [0.5462962962962963, 0.4635416666666667, 0.3226851851851852, 0.18411458333333333]
+noise_scale = 1.0
+stretch = 7.2
+contrast = 1.0
+highlights = 1.0
+stars = 1.0
+saturation = 1.0
+balance = [1.0, 1.145, 1.25]
+black = [10, 13, 20]
+
+# Pixel crops are applied only after rendering. Use only with matching framing.
+[views]
+detail = [495, 995, 1360, 1700]
+wide = [120, 200, 1926, 3424]
