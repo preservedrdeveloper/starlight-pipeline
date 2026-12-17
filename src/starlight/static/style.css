@@ -585,3 +585,219 @@ code {
     padding: 2px 4px;
   }
 }
+#mode {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: #acb1c1;
+  letter-spacing: 0;
+}
+#stages {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+#stages span {
+  gap: 6px;
+  padding: 8px 10px;
+}
+#stages canvas {
+  height: clamp(52px, 7.5vh, 88px);
+}
+#zoom #actual {
+  font-size: 12px;
+}
+#modelNote {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #090e18cd;
+  color: white;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  pointer-events: none;
+}
+#apply {
+  background: #ffd0a6;
+  color: #27160e;
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+#apply:hover {
+  background: #ffbf87;
+  color: #27160e;
+}
+#apply:not([hidden]) + #save {
+  display: none;
+}
+.analysis {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(215px, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+.analysis section {
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  border-radius: 13px;
+  padding: 14px 18px;
+  min-width: 0;
+}
+.subbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.subbar h2 {
+  font-size: 14px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.subbar label {
+  margin: 0 0 0 auto;
+  gap: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#toggleInput {
+  accent-color: var(--accent);
+  margin: 0;
+}
+#histName {
+  font-size: 12px;
+  color: var(--muted);
+}
+#hist {
+  display: block;
+  width: 100%;
+  height: 70px;
+  margin: 10px 0 7px;
+  border-bottom: 1px solid #343943;
+}
+#endpoints,
+#levels {
+  font:
+    11px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#overlay {
+  border: 1px solid #414756;
+  color: #d9dde7;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+#overlay[aria-pressed="true"] {
+  background: #17362f;
+  color: #84eed1;
+  border-color: #458778;
+}
+#count {
+  display: block;
+  line-height: 1.2;
+  font-size: 34px;
+  letter-spacing: -1px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin: 15px 0 9px;
+}
+#method {
+  font-size: 12px;
+}
+#viewer {
+  min-height: 370px;
+}
+@media (min-width: 781px) {
+  main.wrap {
+    margin-top: 22px;
+    gap: 24px;
+  }
+  .pipeline {
+    margin-top: 16px;
+  }
+  .bar {
+    margin-bottom: 13px;
+  }
+  aside {
+    align-self: start;
+  }
+}
+@media (max-width: 1120px) {
+  #stages i,
+  #stages button[aria-pressed="true"] span:after {
+    display: none;
+  }
+  #stages span {
+    justify-content: center;
+    padding: 8px 1px;
+  }
+  .analysis {
+    gap: 10px;
+    grid-template-columns: minmax(0, 1.9fr) minmax(176px, 1fr);
+  }
+  .analysis section {
+    padding: 12px;
+  }
+  .subbar {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 780px) {
+  #viewer {
+    min-height: 290px;
+    height: 43svh;
+    max-height: 460px;
+  }
+  #stages {
+    gap: 5px;
+  }
+  #stages canvas {
+    height: 43px;
+  }
+  #stages span {
+    font-size: 11px;
+  }
+  #busy {
+    bottom: 54px;
+  }
+  .analysis {
+    margin-top: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stars {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    position: relative;
+  }
+  #overlay {
+    position: absolute;
+    right: 12px;
+    top: 14px;
+    min-height: 34px;
+  }
+  #method {
+    width: calc(100% - 84px);
+    font-size: 11px;
+  }
+  #count {
+    margin: 0;
+    font-size: 20px;
+  }
+  #hist {
+    height: 54px;
+  }
+  .rgb .subbar {
+    gap: 4px;
+  }
+  #modelNote {
+    max-width: 90%;
+    font-size: 11px;
+  }
+}

@@ -8,8 +8,10 @@ from threading import Lock
 
 from flask import Flask, Response, request, send_file
 
-from .cli import encode_png, process, read_rgb
 from .config import load_settings
+from .image_io import encode_png, read_frame
+from .inspection import describe, inspect_frame
+from .pipeline import process
 
 STATIC = Path(__file__).with_name("static")
 app = Flask(__name__, static_folder="static", static_url_path="")
@@ -37,6 +39,7 @@ def headers(response):
     return response
 
 
+@app.post("/inspect")
 @app.post("/render")
 def export_png():
     # Never accept form posts or cross-origin requests. No file paths from clients.
@@ -50,23 +53,32 @@ def export_png():
         return Response("已有导出任务，请稍后重试", 409)
     try:
         preset = request.args.get("preset", "default")
-        if preset not in {"default", "m42"} or set(request.args) - KNOBS - {
+        if preset not in {"auto", "default", "m42"} or set(request.args) - KNOBS - {
             "preset",
             "view",
         }:
             return Response("未知预设或参数", 400)
+        blob = request.get_data(cache=False)
+        if not blob.startswith(b"SIMPLE  ="):
+            return Response("需要未压缩的 RGB FITS", 400)
+        image, meta = read_frame(BytesIO(blob), max_pixels=12_000_000)
+        _, h, w = image.shape
+        if preset == "auto":
+            is_m42 = str(meta.get("OBJECT", "")).replace(" ", "").lower() == "m42"
+            preset = "m42" if is_m42 and (w, h) == (2160, 3840) else "default"
         cfg = replace(
             load_settings(None if preset == "default" else preset),
             **{key: float(request.args[key]) for key in KNOBS & request.args.keys()},
         )
-        blob = request.get_data(cache=False)
-        if not blob.startswith(b"SIMPLE  ="):
-            return Response("需要未压缩的 RGB FITS", 400)
-        image = read_rgb(BytesIO(blob), max_pixels=12_000_000)
-        _, h, w = image.shape
         if preset == "m42" and (w, h) != (2160, 3840):
             return Response("M42 预设需要 2160 × 3840 画幅", 400)
         x, y, cw, ch = cfg.crop(request.args.get("view", "full"), w, h)
+        if request.path == "/inspect":
+            crop = (x, y, cw, ch)
+            return {
+                "info": describe(meta, w, h, preset, crop),
+                **inspect_frame(image, cfg, crop),
+            }
         rendered = process(image, cfg)
         out = BytesIO()
         encode_png(out, rendered[:, y : y + ch, x : x + cw])

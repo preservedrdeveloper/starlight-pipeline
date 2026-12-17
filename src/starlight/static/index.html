@@ -7,6 +7,9 @@
     <title>Starlight · 星空暗房</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="engine.js"></script>
+    <script defer src="histogram.js"></script>
+    <script defer src="viewer.js"></script>
+    <script defer src="native.js"></script>
     <script defer src="studio.js"></script>
   </head>
   <body>
@@ -100,10 +103,14 @@
             <button id="minus" aria-label="缩小">−</button
             ><output id="scale">100%</output
             ><button id="plus" aria-label="放大">+</button>
+            <button id="actual" aria-label="按原尺寸查看" title="按原尺寸查看">
+              1:1
+            </button>
             <button id="fitAll" aria-label="适应画面" title="适应画面">
               <svg><use href="#fit" /></svg>
             </button>
           </div>
+          <div id="modelNote" hidden></div>
           <span id="busy" role="status"></span>
         </div>
         <div class="pipeline">
@@ -111,10 +118,38 @@
           <span id="caption"></span>
         </div>
         <div id="stages"></div>
+        <div class="analysis">
+          <section class="rgb">
+            <div class="subbar">
+              <h2>RGB 直方图</h2>
+              <span id="histName"></span>
+              <label><input type="checkbox" id="toggleInput" />输入信号</label>
+            </div>
+            <canvas
+              id="hist"
+              width="800"
+              height="150"
+              aria-label="红绿蓝通道分布，纵轴对数刻度"
+            ></canvas>
+            <div class="subbar">
+              <small id="levels"></small><small id="endpoints"></small>
+            </div>
+          </section>
+          <section class="stars">
+            <div class="subbar">
+              <h2>候选星点</h2>
+              <button id="overlay" aria-pressed="false" disabled>
+                标记星点
+              </button>
+            </div>
+            <strong id="count"></strong>
+            <small id="method"></small>
+          </section>
+        </div>
       </section>
       <aside>
         <h2>
-          <svg><use href="#upload" /></svg>输入文件
+          <svg><use href="#upload" /></svg>输入文件<span id="mode"></span>
         </h2>
         <input id="picker" type="file" accept=".fit,.fits,.fts" hidden />
         <button id="drop">
@@ -142,14 +177,15 @@
           </select></label
         >
         <label id="cropRow" hidden
-          >全尺寸导出范围<select id="crop">
+          >查看与导出范围<select id="crop">
             <option value="full">完整画幅</option>
             <option value="detail">特写</option>
             <option value="wide">宽视场</option>
           </select></label
         >
         <div class="actions">
-          <button id="save" disabled>
+          <button id="apply" hidden>应用参数并重新渲染</button
+          ><button id="save" disabled>
             <svg><use href="#download" /></svg><span>导出预览 PNG</span>
           </button>
           <div>
@@ -169,18 +205,20 @@
         和手机截图暂不支持。
       </p>
       <p>
-        点击下方缩略图检查每个阶段。前三步使用同一条显示曲线，方便看清暗部。对比时拖动中线，普通模式可拖动星图。拉伸尺度越小，暗部越亮。
+        点击缩略图检查处理过程。原图、背景校正和降噪使用显示曲线，背景模型单独拉伸以显示渐变。若能看出星云形状，拟合可能误扣了真实信号。
       </p>
       <p>
-        浏览器快速预览使用二次曲面背景估计、保留亮点的平滑和 asinh 拉伸，长边最多
-        1920 像素。预览 PNG 始终导出整张成片，缩放只影响查看。示例是缩小的 8
-        位预览，未携带原始文件头。
+        直方图跟随选中视图，纵轴为对数。勾选「输入信号」查看线性数值。黑白端分别统计到达上下限的通道值。候选点由校正图计算，标记仅供检查，不会写入成片。
       </p>
       <p>
-        要保留完整精度，在项目目录运行 <code>make web</code>，打开
-        <code>127.0.0.1:8765</code> 并选择原始堆栈图。16 位导出使用本机 Python
-        多尺度算法，和预览会有差异。也可以下载参数，传给 CLI 的
-        <code>--preset</code>。
+        浏览器版采用二次曲面、局部峰值检测和轻量拉伸，导出当前成片的 8 位
+        PNG，长边最多 1920 像素。示例是去掉元数据的缩小版。
+      </p>
+      <p>
+        在电脑项目目录运行 <code>make web</code>，打开
+        <code>127.0.0.1:8765</code> 使用 Photutils
+        和多尺度渲染。调参后点击「应用参数并重新渲染」，确认成片再下载同一份 16
+        位 PNG。平移、缩放、星点标记不会改变文件。
       </p>
     </dialog>
   </body>

@@ -19,6 +19,9 @@ jobs:
         with:
           node-version: 24
       - run: make check
+      - name: Browser tests with runner Chrome
+        if: matrix.python == '3.11'
+        run: CHROME_BIN="$(command -v google-chrome)" make test-ui
       - name: Smoke test installed wheel
         run: |
           python -m pip install dist/*.whl

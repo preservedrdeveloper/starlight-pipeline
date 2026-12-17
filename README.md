@@ -4,7 +4,7 @@
 
 ## 启动星空暗房
 
-开发环境使用 Python 3.11+、Node.js 22+ 和 Make。网页无需 npm 安装依赖。在 macOS 或 Linux 上运行以下命令，首次启动会自动创建 .venv 并安装 Python 依赖。
+启动本机网页需要 Python 3.11+ 和 Make。运行前端测试还需要 Node.js 22+。网页无需 npm 安装依赖。在 macOS 或 Linux 上运行以下命令，首次启动会自动创建 .venv 并安装 Python 依赖。
 
 ```sh
 make web
@@ -12,11 +12,31 @@ make web
 
 打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。网页限制为 96 MiB 和 1200 万像素，超出时请用 CLI。
 
-选择文件后能看到目标、尺寸、位深、文件大小和可读取的曝光信息。点缩略图查看各阶段，开启「对比原图」拖动分界线。前三步使用相同的显示曲线。缩放和平移只影响查看范围。
+## 第一次处理一张照片
 
-浏览器在 Web Worker 里做快速预览。先按整数倍分箱到长边最多 1920 像素，边缘不足一格时略去余数，再做二次曲面背景拟合、保留亮点的平滑和反双曲正弦拉伸。最终预览为 8 位 PNG。预览仅用于调参，不能代表全尺寸渲染的每一个像素。导出的 TOML 可以传给命令行。
+1. 在「输入文件」选择 Seestar 堆栈后的 RGB16 FITS。文件名、目标、尺寸、帧数和曝光来自你选择的文件。文件头没有的曝光字段会留空。
+2. 选择「背景模型」。这是从原始信号中实际扣掉的背景，按第 1 到第 99 百分位单独拉伸。若模型中能清楚看到星云轮廓，请检查构图与 TOML 的 exclude。背景模型不会叠在成片上。
+3. 切换「原图」「背景校正」「降噪层」看中间结果。这三幅图使用固定显示曲线。本机降噪层展示细节分量，最终渲染才重新合并星点。耗时仅指各步骤的计算，不含浏览器下载时间。
+4. 在「拉伸成片」点「对比原图」，拖动中线。点「1:1」检查局部，拖动图像平移。调整拉伸尺度时，数值越小，暗部通常越亮。
+5. 本机模式下，改好一组参数后点「应用参数并重新渲染」。等待期间仍能查看上一版成片。系统会禁用旧结果的下载，直到新渲染完成。下载 16 位 PNG 时直接保存预览使用的文件，无需重复计算。屏幕显示精度由浏览器和显示器决定。
+6. 导出 TOML 保存当前处理参数。命令行使用 `--preset starlight.toml` 重放。使用特写裁切时同时指定 `--view detail`。下载始终保存成片，星点圆圈、对比线、屏幕缩放和临时平移不会写入。
 
-本机网页的「导出 16 位 PNG」把文件送到本机 Python 进程，执行与 CLI 相同的完整流程，保留原始分辨率。使用 M42 的裁切视图时，先处理完整图像再裁切。独立静态网页只提供快速预览和参数下载，用户选择的 FITS 不会发送到网站。私有示例文件独立于代码仓库。
+## 如何读检测结果
+
+**RGB 直方图** 按通道分为 256 组，纵轴为 log(1 + 数量)。中间图统计显示用的 8 位像素，本机成片直接统计原生 16 位输出。勾选「输入信号」查看拉伸前的线性数值。黑端和白端是三个通道中达到或越过数值上下限的样本总数，同一像素可能贡献多个样本。这些数值不能单独用来判断传感器是否过曝。
+
+**候选星点** 在背景校正后、拉伸前测量。点击「标记星点」查看最亮的至多 250 个候选位置。切换到背景模型会暂时隐藏圆圈。计数包括未画圈的候选点。星云亮核、热像素和密集星群可能造成误检或漏检。亮度、饱和度和降噪滑块不会修改这一步的输入。
+
+| 项目 | 本机 Python 工作台 | 私有静态网页 |
+| --- | --- | --- |
+| 处理位置 | 本机回环地址，首次选择和重新渲染时发送到本机进程 | 浏览器 Web Worker，照片不会发送到网站 |
+| 输出 | 原画幅或预设裁切，RGB16 PNG | 分箱后长边最多 1920 像素，RGB8 PNG |
+| 渲染 | 与 CLI 共用 Python 处理核心 | 轻量 JavaScript 算法，调参自动刷新 |
+| 背景 | 四次曲面拟合，支持 TOML 排除椭圆 | 二次曲面拟合，固定中心保护区 |
+| 检测 | Photutils DAOStarFinder，假设 FWHM 3 像素，阈值参数 5σ | 分箱图局部峰值与邻域检查，结果仅供参考 |
+| 输入统计 | 当前裁切范围的完整像素 | 分箱均值，去掉不足一格的边缘，缩小示例不提供原始统计 |
+
+两种模式各自导出当前成片，算法和星点计数不能跨模式直接比较。需要最终精度时请选择本机模式。私有站点用去掉文件头的 preview.bin 作为示例，源码包不含个人照片。请用 `make web` 启动本机版。
 
 ## 构建与测试
 
@@ -26,11 +46,39 @@ make web
 | make format | 自动修复并格式化 Python 代码 |
 | make lint | Ruff 检查和 JavaScript 语法检查 |
 | make test | Python 单元与集成测试，以及 Node.js 预览测试 |
+| make test-ui | 运行本机与静态页面的浏览器测试 |
 | make build | 隔离构建 wheel、源码包并用 Twine 检查 |
 | make check | 执行静态检查、测试和构建 |
 | make clean | 清理构建产物，保留虚拟环境和照片 |
 
-Python 入口是 src/starlight/web.py，网页文件位于 src/starlight/static。engine.js 负责读取 FITS 和预览算法，worker.js 调度计算，studio.js 管理交互。增加参数时请同步更新 Settings、网页可调参数、服务端白名单和 TOML 导出，并用相同配置检查网页与 CLI 输出。
+GitHub Actions 在 Python 3.11 和 3.13 上执行检查、构建和安装验证，在 3.11 上额外运行桌面和移动视口的浏览器测试。测试全部使用数值样本。运行浏览器测试需要 Chrome 或 Chromium，可指定已安装的文件路径。
+
+```sh
+make check
+CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" make test-ui
+```
+
+Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已安装 Playwright 管理的 Chromium，直接运行 `make test-ui` 即可。
+
+## 代码地图
+
+| 修改目标 | 入口文件 |
+| --- | --- |
+| 命令行和 FITS / PNG 读写 | src/starlight/cli.py、image_io.py |
+| 本机渲染顺序、阶段输出与计时 | src/starlight/pipeline.py |
+| 背景扣除、降噪、色调和星点合成 | src/starlight/background.py、filters.py、render.py |
+| RGB 分布、候选星点 | src/starlight/analysis.py |
+| 中间图、背景模型、诊断数据 | src/starlight/inspection.py |
+| 本机 HTTP 接口、参数校验 | src/starlight/web.py |
+| 文件与调参、视图与直方图 | src/starlight/static 下的 studio.js、viewer.js、histogram.js |
+| 本机渲染请求与 PNG 解码 | src/starlight/static/native.js |
+| 静态网页快速处理与检测 | src/starlight/static 下的 worker.js、engine.js、diagnostics.js |
+
+处理函数接收上一步的 StageResult 和 Settings，返回新的 StageResult。中间图按 RGB 三平面排列，使用 float32，最后一步输出 uint16。artifacts 携带后续步骤需要的数组，elapsed_ms 记录计算时间。背景模型由输入减去校正图的对应位置获得，不参与后续的图像计算。
+
+要新增一个处理步骤，在 pipeline.py 的 STAGES 中接入函数，保留下游依赖的图层。观察回调只读，避免原地修改或持有所有全尺寸数组。若还要展示新视图，同步更新 inspection.py、viewer.js 和浏览器测试。增加滑块时同步检查 Settings、网页选项、服务端参数白名单和 TOML 导出。
+
+本机网页向 `POST /inspect` 发送未压缩的 FITS 字节和查询参数，取回包含图像和统计的 JSON。最终 PNG 解码后直接用于查看和下载。保留 `POST /render` 作为只需要 PNG 的接口。两者均要求同源、`Content-Type: application/octet-stream` 和 `X-Starlight: 1`，一次只处理一个任务。
 
 ## 仅安装命令行
 
@@ -82,7 +130,8 @@ starlight "$INPUT" out/experiment.png --preset custom.toml
 ```python
 from pathlib import Path
 from dataclasses import replace
-from starlight.cli import process, read_rgb, write_png
+from starlight.pipeline import process
+from starlight.image_io import read_rgb, write_png
 from starlight.config import load_settings
 
 image = read_rgb(Path("data/stack.fit"))
@@ -91,7 +140,7 @@ result = process(image, cfg)
 write_png(Path("out/softer.png"), result)
 ```
 
-- `cli.py` 读取 FITS 主图，应用 BZERO 和 BSCALE，按 RGB 三平面处理。数组形状为 (3, H, W)。底层 write_png 会替换目标文件。
+- `image_io.py` 读取 FITS 主图，应用 BZERO 和 BSCALE，按 RGB 三平面处理。数组形状为 (3, H, W)。底层 write_png 会替换目标文件。
 - `background.py` 避开目标，在小块中取截尾均值，通过迭代加权最小二乘拟合各通道的四次曲面。
 - `filters.py` 按局部亮度残差降权，估计平滑云气和较细结构。卷积在边界重新归一化。
 - `render.py` 分别处理暗部、核心和星点，再合成 PNG。要尝试另一种色彩映射，可以先从白平衡所在的循环开始。
