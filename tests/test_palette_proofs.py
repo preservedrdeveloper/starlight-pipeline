@@ -65,11 +65,15 @@ class PaletteProofs(unittest.TestCase):
         rgb = rng.uniform(0, 100, (3, 97, 121)).astype(np.float32)
         cfg = Settings(palette_strength=0.75, palette_x=0.62, palette_y=0.4)
         layers = prepare_layers(rgb, rgb.copy(), rgb.copy(), cfg)
-        full = compose(layers, cfg)
         crop = (13, 15, 89, 71)
-        np.testing.assert_array_equal(
-            compose(layers, cfg, crop, 3), full[:, 15:86:3, 13:102:3]
-        )
+        for config in (
+            cfg,
+            replace(cfg, palette_model="display", palette_gain=2.2, palette_hue=12),
+        ):
+            full = compose(layers, config)
+            np.testing.assert_array_equal(
+                compose(layers, config, crop, 3), full[:, 15:86:3, 13:102:3]
+            )
 
     def test_proofs_reuse_layers_and_match_selected_render(self):
         raw = rose_fixture()
@@ -94,9 +98,33 @@ class PaletteProofs(unittest.TestCase):
         self.assertEqual(result["status"], "ready")
         self.assertEqual(
             [p["id"] for p in result["candidates"]],
-            ["original", "soft", "balanced", "bold"],
+            [
+                "original",
+                "enhanced",
+                "soft",
+                "balanced",
+                "bold",
+                "cyan",
+                "violet",
+                "gold",
+            ],
         )
         self.assertGreater(result["stride"], 1)
+        by_id = {p["id"]: p for p in result["candidates"]}
+        self.assertGreater(result["auto_gain"], 1)
+        base, enhanced, blue, cyan = (
+            by_id[k]["metrics"] for k in ("original", "enhanced", "balanced", "cyan")
+        )
+        self.assertGreater(enhanced["diffuse_luma_median"], base["diffuse_luma_median"])
+        self.assertAlmostEqual(
+            blue["diffuse_luma_median"], enhanced["diffuse_luma_median"], delta=0.5
+        )
+        self.assertGreater(
+            blue["inner_b_median"] - blue["inner_g_median"],
+            cyan["inner_b_median"] - cyan["inner_g_median"],
+        )
+        self.assertEqual(blue["background_luma_median"], base["background_luma_median"])
+        self.assertEqual(blue["star_change_p95"], 0)
         old = None
         for proof in result["candidates"]:
             cfg = replace(job.settings, **proof["parameters"])
@@ -117,6 +145,10 @@ class PaletteProofs(unittest.TestCase):
             self.assertEqual(bits, 8)
             self.assertLessEqual(max(rgb.shape[1:]), 96)
             np.testing.assert_array_equal(rgb, expected)
+            if result["overview_crop"] is not None:
+                x, y, w, h = result["overview_crop"]
+                detail, _ = decode({"png": proof["focus_png"]})
+                np.testing.assert_array_equal(detail, rgb[:, y : y + h, x : x + w])
             if old is not None:
                 self.assertTrue(np.any(rgb != old))
             old = rgb
@@ -142,6 +174,8 @@ class PaletteProofs(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         report = response.get_json()
         self.assertEqual(report["status"], "ready")
+        self.assertIsNotNone(report["overview_crop"])
+        self.assertTrue(all("focus_png" in p for p in report["candidates"]))
         self.assertNotIn(b"private-object", response.data)
         self.assertNotIn(b"SITELAT", response.data)
         self.assertEqual(

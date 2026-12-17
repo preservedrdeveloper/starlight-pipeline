@@ -5,7 +5,7 @@ from io import BytesIO
 
 from flask import Blueprint, Response, current_app, request, send_file
 
-from ..config import RENDER_KNOBS
+from ..config import RENDER_KNOBS, STRING_KNOBS
 from ..diagnostics import inspect_job
 from ..diagnostics.palette_proofs import palette_proofs
 from ..image_io import encode_png
@@ -42,8 +42,7 @@ def uploaded_job():
     ):
         raise ValueError("Unknown or duplicate argument")
     overrides = {
-        k: args[k] if k == "palette_target" else float(args[k])
-        for k in KNOBS & args.keys()
+        k: args[k] if k in STRING_KNOBS else float(args[k]) for k in KNOBS & args.keys()
     }
     blob = request.get_data(cache=False)
     if not blob.startswith(b"SIMPLE  ="):
@@ -116,7 +115,9 @@ def submit(kind):
                     report.pop("advisor_report", None)
                 )
                 for proof in report["candidates"]:
-                    proof["png"] = b64encode(proof["png"]).decode("ascii")
+                    for key in ("png", "focus_png"):
+                        if key in proof:
+                            proof[key] = b64encode(proof[key]).decode("ascii")
                 return report
             return (
                 inspection_response(job) if kind == "inspect" else render_response(job)

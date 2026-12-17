@@ -632,7 +632,14 @@ class Studio(TestCase):
         page.locator("#palettePanel > summary").click()
         page.locator("#paletteAuto").click()
         cards = page.locator("#paletteProofs button")
-        expect(cards).to_have_count(4, timeout=15000)
+        expect(cards).to_have_count(8, timeout=15000)
+        expect(page.locator("#paletteFocus")).to_be_visible()
+        preview = cards.first.locator("img")
+        focus = preview.get_attribute("src")
+        page.locator("#paletteFocus").click()
+        self.assertNotEqual(preview.get_attribute("src"), focus)
+        page.locator("#paletteFocus").click()
+        self.assertEqual(preview.get_attribute("src"), focus)
         for card in cards.all():
             expect(card.locator("img")).to_be_visible()
             self.assertTrue(
@@ -646,17 +653,17 @@ class Studio(TestCase):
         # Opening/closing a comparison must not render or change any settings.
         self.assertEqual(sum("/inspect?" in u for _, u in requests), 1)
         page.locator("#paletteAuto").click()
-        expect(cards).to_have_count(4, timeout=15000)
+        expect(cards).to_have_count(8, timeout=15000)
         page.set_viewport_size({"width": 390, "height": 750})
         self.assertFalse(
             page.locator("#paletteProofDialog").evaluate(
                 "el => el.scrollWidth > el.clientWidth"
             )
         )
-        cards.nth(2).click()
+        page.locator('[data-profile="balanced"]').click()
         expect(page.locator("#paletteProofDialog")).to_be_hidden()
         expect(page.locator("#save")).to_be_enabled(timeout=15000)
-        expect(page.locator("#palette_strength")).to_have_value("0.75")
+        expect(page.locator("#palette_strength")).to_have_value("0.9")
         with page.expect_download() as event:
             page.locator("#config").click()
         cfg = Settings(**tomllib.loads(event.value.path().read_text()))
@@ -678,7 +685,7 @@ class Studio(TestCase):
         import tomllib
 
         remote.return_value = {
-            "profile": "balanced",
+            "profile": "violet",
             "target": "violet",
             "summary": "建议试紫色模拟配色，不是测量结果。",
             "check": "检查星点和背景。",
@@ -702,12 +709,15 @@ class Studio(TestCase):
         expect(page.locator("#save")).to_be_enabled(timeout=15000)
         page.locator("#palettePanel > summary").click()
         page.locator("#paletteAuto").click()
-        expect(page.locator("#paletteProofs button")).to_have_count(4, timeout=15000)
+        expect(page.locator("#paletteProofs button")).to_have_count(8, timeout=15000)
         remote.assert_not_called()
         page.locator("#paletteAdvisorPanel > summary").click()
         report = json.loads(page.locator("#paletteAdvisorPayload").text_content())
         self.assertEqual(report["observation"]["header_target"], "NGC2244")
         self.assertEqual(report["observation"]["wcs_status"], "missing")
+        self.assertEqual(report["schema_version"], 2)
+        selected = next(p for p in report["profiles"] if p["id"] == "violet")
+        self.assertIn("diffuse_luma_median", selected["metrics"])
         self.assertNotIn("rose-private", json.dumps(report))
         self.assertNotIn("test-palette-secret", page.content())
         expect(page.locator("#paletteAsk")).to_be_disabled()
@@ -732,7 +742,7 @@ class Studio(TestCase):
         page.locator("#paletteAdopt").click()
         expect(page.locator("#paletteProofDialog")).to_be_hidden()
         expect(page.locator("#palette_target")).to_have_value("violet")
-        expect(page.locator("#palette_strength")).to_have_value("0.75")
+        expect(page.locator("#palette_strength")).to_have_value("0.9")
         expect(page.locator("#save")).to_be_disabled()
         self.assertEqual(sum("/inspect?" in u for _, u in requests), 1)
         page.locator("#apply").click()
@@ -741,6 +751,10 @@ class Studio(TestCase):
             page.locator("#config").click()
         cfg = Settings(**tomllib.loads(event.value.path().read_text()))
         self.assertEqual(cfg.palette_target, "violet")
+        self.assertEqual(cfg.palette_model, "display")
+        self.assertEqual(cfg.palette_gain, selected["gain"])
+        self.assertEqual(cfg.palette_hue, selected["hue"])
+        self.assertEqual(cfg.palette_chroma, selected["chroma"])
         with page.expect_download() as event:
             page.locator("#save").click()
         w, h, rows, meta = png.Reader(bytes=event.value.path().read_bytes()).read()

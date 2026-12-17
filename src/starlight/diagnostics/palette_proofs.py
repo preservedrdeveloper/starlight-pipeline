@@ -1,25 +1,28 @@
 """On-demand palette comparisons from one native-resolution preprocessing pass."""
 
 from dataclasses import asdict, replace
-from math import ceil
+from math import ceil, floor
 
 import numpy as np
 
 from ..advisor.palette import build_report
 from ..astrometry.coordinates import sky_header
 from ..astrometry.identify import identify
+from ..config import PALETTE_TARGETS
 from ..core.filters import luminance
 from ..core.nebula_region import locate_nebula
 from ..core.render import compose, prepare_layers
 from ..core.stages import StageResult, background, denoise
 from .analysis import detect_stars
 from .inspection import encoded
+from .palette_metrics import measure, proof_masks, proposed_gain
 
 PROOF_EDGE = 768
+# (id, blend strength, radius scale, hue offset in degrees, target chroma).
 PROFILES = (
-    ("soft", 0.45, 0.65),
-    ("balanced", 0.75, 0.85),
-    ("bold", 1.0, 1.05),
+    ("soft", 0.65, 0.85, -8, 0.45),
+    ("balanced", 0.90, 1.05, 0, 0.65),
+    ("bold", 1.0, 1.10, 12, 0.9),
 )
 PALETTE_KEYS = (
     "palette_strength",
@@ -27,6 +30,10 @@ PALETTE_KEYS = (
     "palette_y",
     "palette_radius",
     "palette_target",
+    "palette_model",
+    "palette_gain",
+    "palette_hue",
+    "palette_chroma",
 )
 
 
@@ -37,12 +44,31 @@ def preview(layers, cfg, crop, stride):
     )
 
 
-def candidate(name, cfg, rgb):
-    return {
+def candidate(name, cfg, rgb, metrics=None, focus=None):
+    result = {
         "id": name,
         "parameters": {key: getattr(cfg, key) for key in PALETTE_KEYS},
         "png": encoded(rgb),
+        "metrics": metrics or {},
     }
+    if focus is not None:
+        x, y, w, h = focus
+        result["focus_png"] = encoded(rgb[:, y : y + h, x : x + w])
+    return result
+
+
+def focus_crop(region, sensor, crop, stride, shape):
+    """One shared detail crop in sampled pixel coordinates; never affects export."""
+    h, w = sensor
+    x, y, _, _ = crop
+    height, width = shape
+    cx, cy = (region.x * w - x) / stride, (region.y * h - y) / stride
+    radius = 1.25 * region.radius * min(h, w) / stride
+    left, top = max(0, floor(cx - radius)), max(0, floor(cy - radius))
+    right, bottom = min(width, ceil(cx + radius)), min(height, ceil(cy + radius))
+    if (right - left) * (bottom - top) >= 0.9 * width * height:
+        return None
+    return left, top, right - left, bottom - top
 
 
 def signal_summary(diffuse, region):
@@ -82,7 +108,7 @@ def palette_proofs(job):
         corrected.image, layers.artifacts["diffuse"], layers.image, cfg
     )
     stride = max(1, ceil(max(job.crop[2:]) / PROOF_EDGE))
-    original = replace(cfg, palette_strength=0)
+    original = replace(cfg, palette_strength=0, palette_gain=1)
     base = preview(render, original, job.crop, stride)
     results = [candidate("original", original, base)]
     response = {
@@ -99,23 +125,64 @@ def palette_proofs(job):
         response["status"] = "outside_view"
         return response
 
-    # Round to the UI's slider steps, so selecting a proof can replay exactly.
-    last = base
-    for name, strength, radius_scale in PROFILES:
-        proposal = replace(
-            cfg,
-            palette_x=round(region.x, 2),
-            palette_y=round(region.y, 2),
-            palette_radius=round(min(0.8, max(0.03, region.radius * radius_scale)), 2),
-            palette_strength=strength,
-        )
+    masks = proof_masks(render, region, job.crop, stride)
+    gain = proposed_gain(base, masks, cfg.black)
+    focus = focus_crop(region, (h, w), job.crop, stride, base.shape[1:])
+    results[0] = candidate(
+        "original", original, base, measure(base, base, masks), focus
+    )
+    response["overview_crop"] = focus
+    response["auto_gain"] = gain
+    center = dict(
+        palette_x=round(region.x, 2),
+        palette_y=round(region.y, 2),
+        palette_model="display",
+        palette_gain=gain,
+    )
+    seen = [base]
+
+    def add(name, proposal):
         rgb = preview(render, proposal, job.crop, stride)
-        # Skip visually indistinguishable proposals rather than offering fake variety.
-        changed = np.max(np.abs(rgb.astype(np.int16) - last), axis=0) >= 4
-        if np.count_nonzero(changed) < max(8, changed.size * 0.0005):
-            continue
-        results.append(candidate(name, proposal, rgb))
-        last = rgb
+        # Skip visually indistinguishable proposals. Every choice is actually rendered.
+        if any(
+            np.count_nonzero(np.max(np.abs(rgb.astype(np.int16) - prior), axis=0) >= 4)
+            < max(8, rgb.shape[1] * rgb.shape[2] * 0.0005)
+            for prior in seen
+        ):
+            return
+        results.append(candidate(name, proposal, rgb, measure(rgb, base, masks), focus))
+        seen.append(rgb)
+
+    add("enhanced", replace(original, **center))
+    for name, strength, radius_scale, hue, chroma in PROFILES:
+        add(
+            name,
+            replace(
+                cfg,
+                **center,
+                palette_radius=round(
+                    min(0.8, max(0.03, region.radius * radius_scale)), 2
+                ),
+                palette_strength=strength,
+                palette_hue=hue,
+                palette_chroma=chroma,
+            ),
+        )
+    # Let the advisor compare real alternatives, not invent a color we haven't previewed.
+    for target in PALETTE_TARGETS:
+        if target != cfg.palette_target:
+            add(
+                target,
+                replace(
+                    cfg,
+                    **center,
+                    palette_radius=round(min(0.8, max(0.03, region.radius * 1.05)), 2),
+                    palette_strength=0.90,
+                    palette_target=target,
+                    palette_hue=0,
+                    palette_chroma=0.65,
+                ),
+            )
     response["status"] = "ready" if len(results) > 1 else "no_effect"
     if response["status"] == "ready":
         # Reuse the same astrometry path as the inspector. Never trust a file

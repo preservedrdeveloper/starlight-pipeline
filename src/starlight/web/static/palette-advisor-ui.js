@@ -76,19 +76,16 @@ const paletteAdvisorUI = (() => {
       const { advice } = await response.json();
       if (generation !== id) return;
       const proof = selected.candidates.find((p) => p.id === advice.profile);
-      if (!proof || !Object.hasOwn(paletteUI.colors, advice.target))
-        throw Error("建议不符合当前方案。");
-      const params = { ...proof.parameters, palette_target: advice.target };
+      if (!proof || proof.parameters.palette_target !== advice.target)
+        throw Error("建议不符合已渲染方案。");
+      const params = proof.parameters;
       $("paletteAdviceChoice").textContent =
-        advice.profile === "original"
-          ? "AI 建议 · 普通 RGB"
-          : "AI 建议 · " +
-            paletteUI.names[advice.profile] +
-            paletteUI.colors[advice.target] +
-            " · 强度 " +
-            params.palette_strength +
-            " · 半径 " +
-            params.palette_radius;
+        "AI 建议 · " +
+        paletteUI.nameFor(proof) +
+        " · 亮度 ×" +
+        params.palette_gain +
+        " · 强度 " +
+        params.palette_strength;
       $("paletteAdviceSummary").textContent = advice.summary;
       $("paletteAdviceCheck").textContent = advice.check;
       $("paletteAdviceRefs").replaceChildren();

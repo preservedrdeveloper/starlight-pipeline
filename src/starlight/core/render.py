@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
-from .palette import TARGET_CHROMA, palette_weight
+from .palette import TARGET_CHROMA, diffuse_support, display_palette, palette_weight
 
 
 @dataclass
@@ -151,20 +151,36 @@ def compose(layers, cfg, crop=None, stride=1):
         if cfg.palette_strength
         else None
     )
-    out = np.empty(rgb.shape, dtype=np.uint16)
-    for j, plane in enumerate(rgb):
+    if cfg.palette_gain != 1:
+        # Only the existing red diffuse signal is enhanced: neither sky nor the
+        # protected star cores get an artificial brightness boost.
+        tone = tone * (
+            1 + (cfg.palette_gain - 1) * diffuse_support(broad, color_light, stars)
+        )
+
+    def cloud_plane(j):
         ratio = (broad[j] - color_light) / np.maximum(6, color_light)
-        if palette is not None:
+        if palette is not None and cfg.palette_model == "legacy":
             ratio = mix(ratio, TARGET_CHROMA[cfg.palette_target][j], palette)
         cloud = cfg.black[j] + tone * (1 + saturation * np.clip(ratio, -0.78, 1.15))
+        return np.maximum(
+            3, np.where(cloud > 188, 188 + 66 * np.tanh((cloud - 188) / 76), cloud)
+        )
+
+    # Only the new color-mapping path needs three diffuse planes at once.
+    clouds = (
+        display_palette(np.stack([cloud_plane(j) for j in range(3)]), palette, cfg)
+        if palette is not None and cfg.palette_model == "display"
+        else None
+    )
+    out = np.empty(rgb.shape, dtype=np.uint16)
+    for j, plane in enumerate(rgb):
+        cloud = clouds[j] if clouds is not None else cloud_plane(j)
         star_color = 1 + 0.77 * np.clip(
             (plane - detail[j] - star_luma) / np.maximum(40, star_luma), -0.58, 0.85
         )
         peak = star_tone * star_color
         peak = np.where(peak > 144, 144 + 111 * np.tanh((peak - 144) / 130), peak)
-        cloud = np.maximum(
-            3, np.where(cloud > 188, 188 + 66 * np.tanh((cloud - 188) / 76), cloud)
-        )
         combined = cloud + (255 - cloud) * peak / 255 * (1 - core)
         out[j] = np.clip(combined, 0, 255) * 257 + 0.5
     return out

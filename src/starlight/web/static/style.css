@@ -1054,6 +1054,9 @@ body.view-expanded {
   font-size: 13px;
   color: var(--muted);
 }
+#paletteFocus {
+  margin-bottom: 10px;
+}
 #paletteProofs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1084,6 +1087,11 @@ body.view-expanded {
 .paletteProofCard strong {
   text-align: center;
   padding: 5px 0;
+}
+.paletteProofCard small {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 #paletteProofHint {
   font-size: 12px;

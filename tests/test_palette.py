@@ -12,7 +12,7 @@ from test_inspection import decode
 
 from starlight.config import Settings, load_settings
 from starlight.core.filters import luminance
-from starlight.core.palette import COOL_CHROMA, palette_weight
+from starlight.core.palette import COOL_CHROMA, display_palette, palette_weight
 from starlight.pipeline import prepare_rgb, process
 from starlight.stacking.recipe import Recipe
 from starlight.web import app
@@ -82,6 +82,28 @@ class Palette(unittest.TestCase):
             job = prepare_rgb(raw, {}, preset=path, view="close")
             np.testing.assert_array_equal(job.render(), out[:, 115:215, 80:170])
 
+    def test_display_hue_preserves_luma_and_gamut(self):
+        source = np.array(
+            [[[10, 210, 250]], [[13, 75, 252]], [[20, 40, 254]]], dtype=np.float32
+        )
+        weights = np.array([[0, 1, 1]], dtype=np.float32)
+        cfg = Settings(palette_model="display", palette_strength=1, palette_chroma=1.2)
+        blue = display_palette(source.copy(), weights, cfg)
+        cyan = display_palette(
+            source.copy(), weights, replace(cfg, palette_target="cyan")
+        )
+        muted = display_palette(source.copy(), weights, replace(cfg, palette_chroma=0))
+        deeper = display_palette(source.copy(), weights, replace(cfg, palette_hue=20))
+        self.assertGreater(blue[2, 0, 1] - blue[1, 0, 1], cyan[2, 0, 1] - cyan[1, 0, 1])
+        self.assertGreater(
+            deeper[2, 0, 1] - deeper[1, 0, 1], blue[2, 0, 1] - blue[1, 0, 1]
+        )
+        self.assertAlmostEqual(muted[0, 0, 1], muted[2, 0, 1], places=4)
+        for image in (blue, cyan, muted, deeper):
+            np.testing.assert_allclose(luminance(image), luminance(source), atol=0.0001)
+            np.testing.assert_array_equal(image[:, :, 0], source[:, :, 0])
+            self.assertTrue(np.all((image >= 0) & (image <= 255)))
+
     def test_bounds_recipe_and_web(self):
         for key, value in [
             ("palette_strength", 1.1),
@@ -89,6 +111,11 @@ class Palette(unittest.TestCase):
             ("palette_y", float("nan")),
             ("palette_radius", 0),
             ("palette_radius", 0.81),
+            ("palette_model", "unknown"),
+            ("palette_gain", 0.9),
+            ("palette_gain", 3.6),
+            ("palette_hue", -36),
+            ("palette_chroma", 1.21),
         ]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 Settings(**{key: value})

@@ -4,6 +4,8 @@ from math import isfinite
 from pathlib import Path
 
 PALETTE_TARGETS = ("blue", "cyan", "violet", "gold")
+PALETTE_MODELS = ("legacy", "display")
+STRING_KNOBS = frozenset({"palette_target", "palette_model"})
 
 RENDER_KNOBS = frozenset(
     {
@@ -17,6 +19,10 @@ RENDER_KNOBS = frozenset(
         "palette_y",
         "palette_radius",
         "palette_target",
+        "palette_model",
+        "palette_gain",
+        "palette_hue",
+        "palette_chroma",
     }
 )
 
@@ -42,8 +48,15 @@ class Settings:
     palette_y: float = 0.5
     palette_radius: float = 0.18
     palette_target: str = "blue"
+    # The default preserves existing recipes; new web proofs explicitly use display.
+    palette_model: str = "legacy"
+    palette_gain: float = 1.0
+    palette_hue: float = 0.0
+    palette_chroma: float = 0.6
 
     def __post_init__(self):
+        if self.palette_model not in PALETTE_MODELS:
+            raise ValueError("Unknown palette_model")
         if self.palette_target not in PALETTE_TARGETS:
             raise ValueError("Unknown palette_target")
         for name, lo, hi in [
@@ -54,6 +67,9 @@ class Settings:
             ("noise_scale", 0.1, 10),
             ("saturation", 0, 2),
             ("palette_strength", 0, 1),
+            ("palette_gain", 1, 3.5),
+            ("palette_hue", -35, 35),
+            ("palette_chroma", 0, 1.2),
             ("palette_x", 0, 1),
             ("palette_y", 0, 1),
             ("palette_radius", 0.03, 0.8),

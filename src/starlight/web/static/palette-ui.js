@@ -67,13 +67,21 @@ const paletteUI = (() => {
   const colors = { blue: "冷蓝", cyan: "青蓝", violet: "紫色", gold: "金色" };
   const names = {
     original: "普通 RGB",
+    enhanced: "亮度增强 · 保留原色",
     soft: "柔和",
     balanced: "平衡",
     bold: "浓郁",
   };
+  function nameFor(proof) {
+    if (["original", "enhanced"].includes(proof.id)) return names[proof.id];
+    return (
+      (names[proof.id] || "平衡") + colors[proof.parameters.palette_target]
+    );
+  }
   function setParameters(params) {
     for (const [key] of paletteUI.settings) $(key).value = params[key];
     $("palette_target").value = params.palette_target;
+    $("palette_model").value = params.palette_model;
   }
   const messages = {
     no_region: "未找到可靠的主要红色星云区域。可返回手动选择中心。",
@@ -82,30 +90,52 @@ const paletteUI = (() => {
   };
   const dialog = $("paletteProofDialog");
   const grid = $("paletteProofs");
+  const focusToggle = $("paletteFocus");
+  let focusMode = true;
+  function updateFocus() {
+    focusToggle.setAttribute("aria-pressed", focusMode);
+    focusToggle.textContent = focusMode ? "显示全幅" : "显示星云特写";
+    for (const img of grid.querySelectorAll("img"))
+      img.src =
+        focusMode && img.dataset.focus ? img.dataset.focus : img.dataset.full;
+  }
+  focusToggle.onclick = () => {
+    focusMode = !focusMode;
+    updateFocus();
+  };
   $("paletteProofClose").onclick = () => dialog.close();
   dialog.addEventListener("close", () => {
     grid.replaceChildren();
+    focusToggle.hidden = true;
     paletteAdvisorUI.clear();
   });
   function showProofs(report) {
     const options = report.candidates;
     $("paletteProofStatus").textContent =
       report.status === "ready"
-        ? "已找到主要红色弥散区域 · 下列为实际算法渲染的模拟配色"
+        ? "实际渲染 · 自动弥散亮度 ×" +
+          report.auto_gain.toFixed(2) +
+          " · 任选或比较配色"
         : messages[report.status] || "未生成自动配色方案。";
     for (const proof of options) {
       const card = document.createElement("button");
       card.className = "paletteProofCard";
+      card.dataset.profile = proof.id;
       const image = document.createElement("img");
-      image.src = "data:image/png;base64," + proof.png;
-      const name =
-        proof.id === "original"
-          ? names.original
-          : names[proof.id] + colors[proof.parameters.palette_target];
+      image.dataset.full = "data:image/png;base64," + proof.png;
+      if (proof.focus_png)
+        image.dataset.focus = "data:image/png;base64," + proof.focus_png;
+      const name = nameFor(proof);
       image.alt = name + "预览";
       const title = document.createElement("strong");
       title.textContent = name;
       card.append(image, title);
+      const metric = proof.metrics?.diffuse_luma_median;
+      if (metric != null) {
+        const detail = document.createElement("small");
+        detail.textContent = "弥散亮度 " + metric.toFixed(1) + " / 255";
+        card.append(detail);
+      }
       card.onclick = () => {
         if (loading || !info) return;
         setParameters(proof.parameters);
@@ -115,6 +145,9 @@ const paletteUI = (() => {
       };
       grid.append(card);
     }
+    focusMode = Boolean(report.overview_crop);
+    focusToggle.hidden = !focusMode;
+    updateFocus();
     $("paletteProofHint").hidden = !options.length;
     paletteAdvisorUI.present(report.advisor, options);
   }
@@ -122,6 +155,7 @@ const paletteUI = (() => {
     if (!native || loading || !file || !info) return;
     stop();
     grid.replaceChildren();
+    focusToggle.hidden = true;
     paletteAdvisorUI.clear();
     $("paletteProofHint").hidden = true;
     $("paletteProofStatus").textContent = "正在检测红色弥散区域并渲染候选方案…";
@@ -151,18 +185,24 @@ const paletteUI = (() => {
   return {
     defaults: {
       palette_strength: 0,
+      palette_gain: 1,
+      palette_hue: 0,
+      palette_chroma: 0.6,
       palette_x: 0.5,
       palette_y: 0.5,
       palette_radius: 0.18,
     },
     settings: [
+      ["palette_gain", "弥散亮度倍率", 1, 3.5, 0.05],
       ["palette_strength", "映射强度", 0, 1, 0.01],
+      ["palette_hue", "色相微调（°）", -35, 35, 1],
+      ["palette_chroma", "目标色浓度", 0, 1.2, 0.05],
       ["palette_radius", "半径 · 短边比例", 0.03, 0.8, 0.01],
       ["palette_x", "中心 X", 0, 1, 0.01],
       ["palette_y", "中心 Y", 0, 1, 0.01],
     ],
     colors,
-    names,
+    nameFor,
     setParameters,
     stop,
     pick,

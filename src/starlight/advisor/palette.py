@@ -4,7 +4,7 @@ import re
 from math import hypot, isfinite
 
 from ..astrometry.catalog import TYPES
-from ..config import PALETTE_TARGETS
+from ..diagnostics.palette_metrics import METRIC_KEYS
 from ..llm import LLMProvider
 from .response import validated_json
 
@@ -28,10 +28,10 @@ PROMPT = """你是拾星的科学参考与艺术配色助手。你不能看到�
 输入是本地统计与经过星点匹配核验的 WCS 星表附近天体（星表中心落在区域附近不等于检测到元素）。
 header_target 仅为设备标签，未核验时不能声称已识别。RGB 三通道混合了信号; 不能从 RGB 断言空间中的 Hα、O III 或 S II 分布、浓度或光谱强度。
 references 是本次仅可引用的资料，须区分外部科学知识和当前观测。不要编造资料、测量值或坐标。
-只推荐一次模拟配色对照：选择 profiles 中存在的 id 和 palette_targets 中的目标色。original 表示不进行模拟配色。
+只推荐 profiles 中一个已在本机实际渲染的方案，target 必须等于该方案的 target。original 是普通 RGB，enhanced 仅增强亮度。
 diffuse_signal 仅是弥散 RGB 线性值的红色超额支持率与中位数；内半径缺乏信号时避免强行建议中心染色。
-解释为何推荐该配色并建议用户检查星点、背景和星云结构; 无法知道何者最好看。不得声称更换目标色后已产生或评估了图像。
-输出严格 JSON: {"profile":"balanced","target":"cyan","summary":"建议及依据","check":"检查项","references":["hubble_filters"]}。
+metrics 是固定选区的 8 位显示统计（非测光）：比较 diffuse_luma_median、内区 RGB、外区红色超额、背景亮度、星点差异的第95百分位、高光比例。null 表示没有有效样本。优先保留外部红色、暗背景和星点，避免高光过曝；根据实测数值解释取舍。你没有看过图像，不能断言视觉质量或元素分布。
+输出严格 JSON: {"profile":"balanced","target":"blue","summary":"建议及依据","check":"检查项","references":["hubble_filters"]}。
 summary、check 各 1–240 字，references 必须是输入 references 中的 1–2 个 key。禁止其他字段。"""
 
 
@@ -82,7 +82,7 @@ def build_report(meta, sky, region, crop, sensor, candidates, *, signal=None):
     if summary:
         summary["units"] = "pipeline linear values, not calibrated spectral flux"
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "observation": {
             "header_target": catalog_id(meta.get("OBJECT")),
             "filter": band if band in FILTERS else None,
@@ -102,10 +102,28 @@ def build_report(meta, sky, region, crop, sensor, candidates, *, signal=None):
                 "id": p["id"],
                 "strength": p["parameters"]["palette_strength"],
                 "radius": p["parameters"]["palette_radius"],
+                "target": p["parameters"]["palette_target"],
+                "gain": p["parameters"].get("palette_gain", 1),
+                "hue": p["parameters"].get("palette_hue", 0),
+                "chroma": p["parameters"].get("palette_chroma", 0.6),
+                "metrics": {
+                    key: p["metrics"][key]
+                    for key in METRIC_KEYS
+                    if key in p.get("metrics", {})
+                    and (
+                        p["metrics"][key] is None
+                        or (
+                            type(p["metrics"][key]) in (int, float)
+                            and isfinite(p["metrics"][key])
+                        )
+                    )
+                },
             }
             for p in candidates
         ],
-        "palette_targets": list(PALETTE_TARGETS),
+        "palette_targets": sorted(
+            {p["parameters"]["palette_target"] for p in candidates}
+        ),
         "preview_target": candidates[0]["parameters"]["palette_target"],
         "references": refs,
     }
@@ -120,9 +138,9 @@ def validate(data, report):
         "references",
     }:
         raise ValueError
-    if (
-        data["profile"] not in [p["id"] for p in report["profiles"]]
-        or data["target"] not in report["palette_targets"]
+    if not any(
+        data["profile"] == p["id"] and data["target"] == p["target"]
+        for p in report["profiles"]
     ):
         raise ValueError
     for key in ("summary", "check"):

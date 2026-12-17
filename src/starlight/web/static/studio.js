@@ -23,7 +23,10 @@ const options = () => {
   const result = Object.fromEntries(
     settings.map(([key]) => [key, Number($(key).value)]),
   );
-  if (native) result.palette_target = $("palette_target").value;
+  if (native) {
+    result.palette_target = $("palette_target").value;
+    result.palette_model = $("palette_model").value;
+  }
   return result;
 };
 for (const [key, title, min, max, step] of settings) {
@@ -46,7 +49,9 @@ function display() {
   if (native)
     $("paletteState").textContent = Number($("palette_strength").value)
       ? "模拟" + paletteUI.colors[$("palette_target").value]
-      : "关闭";
+      : Number($("palette_gain").value) !== 1
+        ? "亮度增强 ×" + $("palette_gain").value
+        : "关闭";
   for (const [key, , min, max] of settings) {
     $(key + "Val").value = Number($(key).value).toFixed(
       key === "stretch" ? 1 : 2,
@@ -72,7 +77,11 @@ function controls() {
   $("palettePick").disabled =
     $("paletteAuto").disabled =
     $("palette_target").disabled =
+    $("palette_model").disabled =
       disabled;
+  if (native && $("palette_model").value === "legacy") {
+    $("palette_hue").disabled = $("palette_chroma").disabled = true;
+  }
   for (const key of [
     "actual",
     "fitAll",
@@ -105,6 +114,7 @@ function controls() {
 function reset() {
   for (const [key] of settings) $(key).value = sliderDefaults[key];
   $("palette_target").value = "blue";
+  $("palette_model").value = "display";
   paletteUI.stop();
   display();
 }
@@ -193,6 +203,7 @@ function adjust() {
 }
 $("apply").onclick = nativeRun;
 $("palette_target").onchange = adjust;
+$("palette_model").onchange = adjust;
 $("reset").onclick = () => {
   reset();
   adjust();

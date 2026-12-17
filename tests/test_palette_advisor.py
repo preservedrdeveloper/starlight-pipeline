@@ -21,7 +21,7 @@ from starlight.stacking.recipe import Recipe
 from starlight.web import create_app
 
 ANSWER = {
-    "profile": "balanced",
+    "profile": "cyan",
     "target": "cyan",
     "summary": "可以试青蓝模拟配色，但不是元素测量。",
     "check": "验证中心色彩与星点保护。",
@@ -41,6 +41,12 @@ class PaletteAdvisor(unittest.TestCase):
                     "palette_target": "blue",
                 },
                 "png": "PRIVATE_PIXELS",
+                "metrics": {
+                    "diffuse_luma_median": 42.1,
+                    "star_change_p95": None,
+                    "background_luma_median": float("nan"),
+                    "pixels": "PRIVATE_PIXELS",
+                },
             },
             {
                 "id": "balanced",
@@ -118,14 +124,22 @@ class PaletteAdvisor(unittest.TestCase):
         self.assertIn("orion_sho", orion["references"])
         self.assertEqual(orion["diffuse_signal"]["inner_red_support_fraction"], 0.42)
         self.assertNotIn("PRIVATE_PIXELS", json.dumps(orion))
+        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(
+            report["profiles"][0]["metrics"],
+            {"diffuse_luma_median": 42.1, "star_change_p95": None},
+        )
+        valid = dict(ANSWER, profile="balanced", target="blue")
+        self.assertEqual(validate(valid, report), valid)
         for change in [
+            {"target": "cyan"},
             {"profile": "unknown"},
             {"target": "arbitrary"},
             {"references": ["https://invented.example"]},
             {"palette_x": 0.2},
         ]:
             with self.subTest(change=change), self.assertRaises(ValueError):
-                validate(dict(ANSWER, **change), report)
+                validate(dict(valid, **change), report)
 
     def test_multiple_targets_and_recipe_replay(self):
         raw = rose_fixture()
@@ -183,6 +197,9 @@ class PaletteAdvisor(unittest.TestCase):
         self.assertTrue(review["configured"])
         self.assertEqual(review["report"]["observation"]["filter"], "LP")
         self.assertEqual(review["report"]["preview_target"], "violet")
+        profiles = review["report"]["profiles"]
+        self.assertTrue(all("diffuse_luma_median" in p["metrics"] for p in profiles))
+        self.assertIn("cyan", [p["id"] for p in profiles])
         connection.assert_not_called()
         options = {"headers": {"X-Starlight": "1"}}
         token = review["confirmation"]

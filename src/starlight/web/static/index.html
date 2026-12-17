@@ -450,6 +450,13 @@
           <p>本地分析已有红色星云信号。模拟配色，不代表 O III 测量。</p>
           <details id="paletteManual">
             <summary>手动微调</summary>
+            <label
+              >映射算法
+              <select id="palette_model">
+                <option value="display">亮度保留（新版）</option>
+                <option value="legacy">旧版兼容</option>
+              </select>
+            </label>
             <button id="palettePick" aria-pressed="false">
               在图上选择中心
             </button>
@@ -494,12 +501,14 @@
         <button id="paletteProofClose" aria-label="关闭配色预览">×</button>
       </div>
       <p id="paletteProofStatus" role="status"></p>
+      <button id="paletteFocus" hidden aria-pressed="true">显示全幅</button>
       <div id="paletteProofs" aria-label="配色方案"></div>
       <details id="paletteAdvisorPanel" hidden>
         <summary>让 AI 提议配色</summary>
         <p>
-          仅发送下方脱敏统计与科学参考。没有原图、星点坐标或 FITS
-          文件。建议不是光谱测量。
+          AI
+          仅根据下方实测候选统计与科学参考推荐一个已渲染方案。没有原图、星点坐标或
+          FITS 文件。建议不是光谱测量。
         </p>
         <pre id="paletteAdvisorPayload"></pre>
         <button id="paletteAsk">确认发送给 AI</button>
