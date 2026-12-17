@@ -60,25 +60,44 @@ CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" make t
 
 Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已安装 Playwright 管理的 Chromium，直接运行 `make test-ui` 即可。
 
-## 代码地图
+## 模块与运行方式
 
-| 修改目标 | 入口文件 |
+项目只构建一个 Python 安装包。运行 `make web` 后，同一个 Flask 应用提供网页和 HTTP 接口。界面资源随包安装，无需启动前端进程、数据库或后台队列。命令行通过同一个渲染入口运行，可以单独使用。
+
+| 想修改的功能 | 在 src/starlight 中查看 |
 | --- | --- |
-| 命令行和 FITS / PNG 读写 | src/starlight/cli.py、image_io.py |
-| 本机渲染顺序、阶段输出与计时 | src/starlight/pipeline.py |
-| 背景扣除、降噪、色调和星点合成 | src/starlight/background.py、filters.py、render.py |
-| RGB 分布、候选星点 | src/starlight/analysis.py |
-| 中间图、背景模型、诊断数据 | src/starlight/inspection.py |
-| 本机 HTTP 接口、参数校验 | src/starlight/web.py |
-| 文件与调参、视图与直方图 | src/starlight/static 下的 studio.js、viewer.js、histogram.js |
-| 本机渲染请求与 PNG 解码 | src/starlight/static/native.js |
-| 静态网页快速处理与检测 | src/starlight/static 下的 worker.js、engine.js、diagnostics.js |
+| 命令行参数、覆盖文件保护 | cli.py |
+| 预设匹配、画幅校验、渲染与裁切 | pipeline.py 中的 prepare 和 RenderJob |
+| 设置校验、FITS 和 PNG 读写 | config.py、image_io.py |
+| 数值计算的执行顺序、阶段计时 | core/stages.py |
+| 背景、降噪和星点合成 | core/background.py、core/filters.py、core/render.py |
+| 直方图、星点检测、诊断视图 | diagnostics/analysis.py、diagnostics/inspection.py |
+| Flask 应用、同源校验、请求和响应 | web/__init__.py、web/routes.py |
+| 内嵌操作界面、图像查看和统计图 | web/static/ 下的 studio.js、viewer.js、histogram.js |
+| 本机请求、浏览器轻量处理 | web/static/ 下的 native.js、worker.js、engine.js、diagnostics.js |
+
+阅读代码时从 `pipeline.prepare` 开始。它读取堆栈图并生成一个 RenderJob。CLI 和网页都调用 `job.render()`，先在原始分辨率计算，再裁切。诊断模块通过 observe 回调查看同一次渲染的中间结果。只有 HTTP 接口把 PNG 字节转换成 JSON 所需的 Base64。直接调用计算核心不依赖 Flask。
+
+```python
+from pathlib import Path
+from starlight.pipeline import prepare
+from starlight.image_io import write_png
+
+job = prepare(Path("data/stack.fit"), preset="auto")
+write_png(Path("out/full.png"), job.render())
+```
+
+`auto` 只在 FITS 的 OBJECT 为 M42 且图像为 2160 × 3840 时启用原构图预设，其他情况按通用预设处理。命令行仍默认使用通用预设。自定义 TOML 在 Python 中用 Path 传入。网页只接受内置名称。
 
 处理函数接收上一步的 StageResult 和 Settings，返回新的 StageResult。中间图按 RGB 三平面排列，使用 float32，最后一步输出 uint16。artifacts 携带后续步骤需要的数组，elapsed_ms 记录计算时间。背景模型由输入减去校正图的对应位置获得，不参与后续的图像计算。
 
-要新增一个处理步骤，在 pipeline.py 的 STAGES 中接入函数，保留下游依赖的图层。观察回调只读，避免原地修改或持有所有全尺寸数组。若还要展示新视图，同步更新 inspection.py、viewer.js 和浏览器测试。增加滑块时同步检查 Settings、网页选项、服务端参数白名单和 TOML 导出。
+要新增一个处理步骤，在 core/stages.py 的 STAGES 中接入函数，保留下游依赖的图层。观察回调只读，避免原地修改或持有所有全尺寸数组。若还要展示新视图，同步更新 inspection.py、viewer.js 和浏览器测试。增加滑块时同步检查 Settings、网页选项、服务端参数白名单和 TOML 导出。
 
 本机网页向 `POST /inspect` 发送未压缩的 FITS 字节和查询参数，取回包含图像和统计的 JSON。最终 PNG 解码后直接用于查看和下载。保留 `POST /render` 作为只需要 PNG 的接口。两者均要求同源、`Content-Type: application/octet-stream` 和 `X-Starlight: 1`，一次只处理一个任务。
+
+## 以后部署到单台服务器
+
+WSGI 入口为 `starlight.web:app`。网页和接口使用同一域名，静态资源已经打进 wheel。默认只信任本机地址，当前版本没有公网登录保护。若以后部署，请先配置访问认证、HTTPS、可信主机和正确的同源转发，再用生产 WSGI 服务托管。渲染锁仅在单进程内生效，内存有限时先使用单个进程，按实际图像尺寸测量峰值内存并设置请求超时。当前保持本机默认设置。
 
 ## 仅安装命令行
 

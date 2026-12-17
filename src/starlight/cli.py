@@ -1,16 +1,20 @@
 import argparse
 from pathlib import Path
 
-from .config import load_settings
 from .image_io import read_rgb, write_png
-from .pipeline import process
+from .pipeline import BUILTIN_PRESETS, prepare, process
+
+# Keep imports used by earlier notebooks working.
+__all__ = ["main", "process", "read_rgb", "write_png"]
 
 
 def main():
     p = argparse.ArgumentParser(description="Render stacked RGB FITS to 16-bit PNG")
     p.add_argument("input", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--preset", help="m42 or path to a TOML configuration")
+    p.add_argument(
+        "--preset", default="default", help="default, auto, m42, or a TOML path"
+    )
     p.add_argument(
         "--view", default="full", help="full, or a named crop from the preset"
     )
@@ -24,16 +28,10 @@ def main():
             raise ValueError("Choose a separate .png output")
         if args.output.exists() and not args.force:
             raise ValueError("Output exists. Use --force to replace it.")
-        cfg = load_settings(args.preset)
-        rgb = read_rgb(args.input)
-        _, h, w = rgb.shape
-        if args.preset == "m42" and (w, h) != (2160, 3840):
-            raise ValueError(
-                "m42 expects 2160 x 3840. Use a custom TOML or omit --preset."
-            )
-        x, y, cw, ch = cfg.crop(args.view, w, h)
-        output = process(rgb, cfg)
-        write_png(args.output, output[:, y : y + ch, x : x + cw])
+        preset = args.preset if args.preset in BUILTIN_PRESETS else Path(args.preset)
+        job = prepare(args.input, preset=preset, view=args.view)
+        write_png(args.output, job.render())
+        _, _, cw, ch = job.crop
         print(f"{args.output} ({cw} x {ch}, RGB16)")
     except (ValueError, OSError, EOFError) as exc:
         p.error(str(exc))

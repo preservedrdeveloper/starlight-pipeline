@@ -1,62 +1,73 @@
-"""One rendering path for command line, local preview and 16-bit export."""
+"""The public rendering entry point used by both CLI and HTTP clients."""
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from time import perf_counter
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 
-from .background import subtract_sky
-from .config import Settings
-from .filters import separate
-from .render import render
+from .config import Settings, load_settings
+from .core import STAGES, Stage, StageResult, process
+from .image_io import read_frame
+
+__all__ = ["STAGES", "Stage", "StageResult", "process", "RenderJob", "prepare"]
+
+BUILTIN_PRESETS = frozenset({"default", "auto", "m42"})
+M42_SIZE = (2160, 3840)
+Crop = tuple[int, int, int, int]
 
 
-@dataclass
-class StageResult:
-    """Borrowed arrays. Observers should consume them immediately, without edits."""
+@dataclass(frozen=True)
+class RenderJob:
+    """One validated input and view. Always fit the sky on the full sensor."""
 
-    name: str
     image: np.ndarray
-    artifacts: dict[str, np.ndarray] = field(default_factory=dict)
-    elapsed_ms: float = 0.0
+    metadata: dict
+    preset: str
+    settings: Settings
+    crop: Crop
+
+    def region(self, rgb: np.ndarray) -> np.ndarray:
+        x, y, width, height = self.crop
+        return rgb[:, y : y + height, x : x + width]
+
+    def render(
+        self, *, observe: Callable[[StageResult], None] | None = None
+    ) -> np.ndarray:
+        return self.region(process(self.image, self.settings, observe=observe))
 
 
-def background(source: StageResult, cfg: Settings) -> StageResult:
-    corrected = subtract_sky(source.image, cfg.exclude)
-    return StageResult("corrected", corrected)
-
-
-def denoise(sky: StageResult, cfg: Settings) -> StageResult:
-    diffuse, detail = separate(sky.image, cfg.noise_scale)
-    return StageResult("denoised", detail, {"diffuse": diffuse, "corrected": sky.image})
-
-
-def finish(layers: StageResult, cfg: Settings) -> StageResult:
-    rgb = render(
-        layers.artifacts["corrected"], layers.artifacts["diffuse"], layers.image, cfg
-    )
-    return StageResult("final", rgb)
-
-
-Stage = Callable[[StageResult, Settings], StageResult]
-STAGES: tuple[Stage, ...] = (background, denoise, finish)
-
-
-def process(
-    image: np.ndarray,
-    settings: Settings,
+def prepare(
+    source: Path | BinaryIO,
     *,
-    observe: Callable[[StageResult], None] | None = None,
-) -> np.ndarray:
-    """Run stages at sensor resolution. Do not keep a history of full-sized arrays."""
-    current = StageResult("source", image)
-    if observe:
-        observe(current)
-    for step in STAGES:
-        start = perf_counter()
-        current = step(current, settings)
-        current.elapsed_ms = round((perf_counter() - start) * 1000, 2)
-        if observe:
-            observe(current)
-    return current.image
+    preset: str | Path = "default",
+    view: str = "full",
+    overrides: Mapping[str, float] | None = None,
+    max_pixels: int | None = None,
+) -> RenderJob:
+    """Only a trusted caller (CLI) may explicitly pass a Path for a custom preset."""
+    if isinstance(preset, Path):
+        settings = load_settings(preset)
+        name = "custom"
+    elif preset in BUILTIN_PRESETS:
+        name = preset
+        settings = Settings()
+    else:
+        raise ValueError("Unknown preset")
+
+    image, metadata = read_frame(source, max_pixels=max_pixels)
+    _, height, width = image.shape
+    if name == "auto":
+        target = str(metadata.get("OBJECT", "")).replace(" ", "").lower()
+        name = "m42" if target == "m42" and (width, height) == M42_SIZE else "default"
+    if name == "m42":
+        if (width, height) != M42_SIZE:
+            raise ValueError(
+                "m42 expects 2160 x 3840. Use a custom TOML or omit --preset."
+            )
+        settings = load_settings("m42")
+    if overrides:
+        settings = replace(settings, **overrides)
+    crop = settings.crop(view, width, height)
+    return RenderJob(image, metadata, name, settings, crop)

@@ -26,7 +26,7 @@ format: setup
 lint: setup
 	$(RUFF) check $(SRC)
 	$(RUFF) format --check $(SRC)
-	@for file in src/starlight/static/*.js; do node --check "$$file" || exit 1; done
+	@for file in src/starlight/web/static/*.js; do node --check "$$file" || exit 1; done
 
 test: setup
 	$(PY) -m unittest discover -s tests -v

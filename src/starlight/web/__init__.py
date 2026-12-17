@@ -1,0 +1,31 @@
+"""A single Flask application serves the API and bundled studio."""
+
+import argparse
+from pathlib import Path
+from threading import Lock
+
+from flask import Flask
+
+from .routes import studio
+
+STATIC = Path(__file__).with_name("static")
+
+
+def create_app() -> Flask:
+    application = Flask(__name__, static_folder="static", static_url_path="")
+    application.config.update(
+        MAX_CONTENT_LENGTH=96 * 1024**2,
+        TRUSTED_HOSTS=["127.0.0.1", "localhost"],
+    )
+    application.extensions["render_lock"] = Lock()
+    application.register_blueprint(studio)
+    return application
+
+
+app = create_app()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Local Starlight studio")
+    parser.add_argument("--port", type=int, default=8765)
+    app.run(host="127.0.0.1", port=parser.parse_args().port, debug=False)

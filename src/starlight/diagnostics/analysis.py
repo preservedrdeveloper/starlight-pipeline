@@ -7,7 +7,7 @@ from astropy.stats import mad_std
 from photutils.detection import DAOStarFinder
 from photutils.utils.exceptions import NoDetectionsWarning
 
-from .filters import box, luminance
+from ..core.filters import box, luminance
 
 
 def histogram(rgb, bits):

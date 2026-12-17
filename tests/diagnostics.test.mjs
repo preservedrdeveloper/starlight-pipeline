@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import diagnostics from "../src/starlight/static/diagnostics.js";
+import diagnostics from "../src/starlight/web/static/diagnostics.js";
 const { skyView, findPeaks, measureRGB } = diagnostics;
 test("histograms distinguish clipped samples from nearby values", () => {
   const h = measureRGB([0, 1, 65535, 255, 256, 65534], 3, 16);

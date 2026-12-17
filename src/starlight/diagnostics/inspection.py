@@ -1,20 +1,19 @@
 """Turn a pipeline run into small diagnostic views plus the original export bytes."""
 
-from base64 import b64encode
 from io import BytesIO
 from math import ceil, isfinite
 
 import numpy as np
 
+from ..image_io import encode_png
+from ..pipeline import RenderJob, StageResult
 from .analysis import detect_stars, histogram
-from .image_io import encode_png
-from .pipeline import StageResult, process
 
 
 def encoded(rgb):
     stream = BytesIO()
     encode_png(stream, rgb)
-    return b64encode(stream.getvalue()).decode("ascii")
+    return stream.getvalue()
 
 
 def describe(meta, width, height, preset, crop):
@@ -39,20 +38,22 @@ def describe(meta, width, height, preset, crop):
     )
 
 
-def inspect_frame(image, cfg, crop):
-    x, y, w, h = crop
+def inspect_job(job: RenderJob):
+    """Keep PNG bytes for transport adapters. Avoid retaining full-sized stage arrays."""
+    _, height, width = job.image.shape
+    _, _, w, h = job.crop
     stride = ceil(max(w, h) / 1440)
     views = {}
-    report = {"views": views}
+    report = {
+        "views": views,
+        "info": describe(job.metadata, width, height, job.preset, job.crop),
+    }
 
-    def region(rgb):
-        return rgb[:, y : y + h, x : x + w]
-
-    source = region(image)[:, ::stride, ::stride]
+    source = job.region(job.image)[:, ::stride, ::stride]
     black = np.median(source, axis=(1, 2), keepdims=True)
 
     def observe(stage: StageResult):
-        data = region(stage.image)
+        data = job.region(stage.image)
         if stage.name == "final":
             # The browser displays and saves the very same RGB16 PNG.
             display = data
@@ -86,5 +87,5 @@ def inspect_frame(image, cfg, crop):
             "ms": stage.elapsed_ms,
         }
 
-    process(image, cfg, observe=observe)
+    job.render(observe=observe)
     return report

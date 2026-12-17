@@ -8,10 +8,11 @@ import numpy as np
 import png
 from astropy.io import fits
 
-from starlight.background import subtract_sky
-from starlight.cli import process, read_rgb
 from starlight.config import Settings, load_settings
-from starlight.filters import box
+from starlight.core.background import subtract_sky
+from starlight.core.filters import box
+from starlight.image_io import read_rgb
+from starlight.pipeline import process
 
 
 def fixture():

@@ -7,9 +7,9 @@ import png
 from astropy.io import fits
 from test_pipeline import fixture
 
-from starlight.cli import process
 from starlight.config import Settings
-from starlight.web import app, busy
+from starlight.pipeline import process
+from starlight.web import app, create_app
 
 
 def encoded(data):
@@ -32,7 +32,8 @@ class Web(unittest.TestCase):
         )
 
     def test_ui(self):
-        self.assertIn(b'data-native="true"', self.client.get("/").data)
+        for route in ("/", "/index.html"):
+            self.assertIn(b'data-native="true"', self.client.get(route).data)
         for asset in ("engine.js", "studio.js", "style.css", "worker.js"):
             with self.client.get("/" + asset) as response:
                 self.assertEqual(response.status_code, 200)
@@ -60,9 +61,10 @@ class Web(unittest.TestCase):
             "?preset=m42",
             "?view=detail",
             "?abc=3",
+            "?stars=1&stars=2",
         ):
             self.assertEqual(self.post(args).status_code, 400)
-        with busy:
+        with app.extensions["render_lock"]:
             self.assertEqual(self.post().status_code, 409)
         with unittest.mock.patch.dict(app.config, MAX_CONTENT_LENGTH=1024):
             self.assertEqual(self.post().status_code, 413)
@@ -71,3 +73,26 @@ class Web(unittest.TestCase):
         self.assertEqual(self.client.post("/render").status_code, 403)
         self.assertEqual(self.post(Origin="https://another.invalid").status_code, 403)
         self.assertEqual(self.post(Host="another.invalid").status_code, 400)
+
+    def test_independent_app_and_single_origin(self):
+        other = create_app()
+        self.assertIsNot(app.extensions["render_lock"], other.extensions["render_lock"])
+        client = other.test_client()
+        self.assertIn(b'data-native="true"', client.get("/").data)
+        self.assertEqual(
+            client.post("/render", headers={"X-Starlight": "1"}).status_code, 415
+        )
+        with app.extensions["render_lock"]:
+            self.assertEqual(
+                client.post(
+                    "/inspect",
+                    data=self.blob,
+                    headers={"X-Starlight": "1"},
+                    content_type="application/octet-stream",
+                ).status_code,
+                200,
+            )
+
+    def test_lock_released_on_error(self):
+        self.assertEqual(self.post(data=b"malformed").status_code, 400)
+        self.assertEqual(self.post().status_code, 200)

@@ -7,15 +7,17 @@ import png
 from astropy.io import fits
 from test_pipeline import fixture
 
-from starlight.analysis import detect_stars, histogram
 from starlight.config import Settings
-from starlight.inspection import inspect_frame
-from starlight.pipeline import process
+from starlight.diagnostics import detect_stars, histogram, inspect_job
+from starlight.pipeline import RenderJob, process
 from starlight.web import app
 
 
 def decode(view):
-    w, h, rows, meta = png.Reader(bytes=b64decode(view["png"])).read()
+    data = view["png"]
+    if isinstance(data, str):
+        data = b64decode(data)
+    w, h, rows, meta = png.Reader(bytes=data).read()
     return np.array(list(rows)).reshape(h, w, 3).transpose(2, 0, 1), meta["bitdepth"]
 
 
@@ -60,7 +62,8 @@ class Diagnostics(unittest.TestCase):
     def test_model_is_actual_removed_gradient(self):
         raw = fixture().astype("f")
         crop = (35, 10, 155, 135)
-        report = inspect_frame(raw, Settings(), crop)
+        report = inspect_job(RenderJob(raw, {}, "default", Settings(), crop))
+        self.assertTrue(report["views"]["final"]["png"].startswith(b"\x89PNG"))
         sky, bits = decode(report["views"]["sky"])
         self.assertEqual(bits, 8)
         self.assertGreater(float(sky[0, -10, -10]), float(sky[0, 10, 10]) + 140)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import engine from "../src/starlight/static/engine.js";
+import engine from "../src/starlight/web/static/engine.js";
 const { readFits, prepare, render, defaults, smooth, previewSample } = engine;
 
 function stack(extra = {}, w = 128, h = 128) {
