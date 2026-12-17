@@ -6,9 +6,9 @@ RUFF := $(VENV)/bin/ruff
 SRC := src tests examples
 
 .DEFAULT_GOAL := help
-.PHONY: help setup format lint test test-ui demo benchmark build check web clean
+.PHONY: help setup format lint test test-ui demo benchmark build check web drive-auth clean
 help:
-	@echo "make setup | lint | format | test | test-ui | demo | benchmark | build | check | web [PORT=8765] | clean"
+	@echo "make setup | lint | format | test | test-ui | demo | benchmark | build | check | drive-auth | web [PORT=8765] | clean"
 
 $(PY):
 	$(PYTHON) -m venv $(VENV)
@@ -50,6 +50,9 @@ build: setup
 	$(PY) -m twine check --strict dist/starlight_pipeline-*.whl dist/starlight_pipeline-*.tar.gz
 
 check: lint test build
+
+drive-auth: setup
+	$(PY) -m starlight.publishing.auth
 
 web: setup
 	$(PY) -m starlight.web --port $(PORT)

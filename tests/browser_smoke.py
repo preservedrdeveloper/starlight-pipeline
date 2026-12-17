@@ -21,6 +21,7 @@ from werkzeug.serving import make_server
 
 from starlight.config import Settings
 from starlight.pipeline import process
+from starlight.publishing import auth, drive
 from starlight.stacking.cli import main as stack_cli
 from starlight.web import STATIC, app
 
@@ -139,6 +140,61 @@ class Studio(TestCase):
             page.locator("#clearFrames").click()
         self.assertFalse(failures)
 
+    @patch.object(auth, "TOKEN", Path(__file__))
+    @patch.object(auth, "service")
+    @patch.object(drive, "account", return_value="test@example.org")
+    @patch.object(drive, "archive")
+    def test_drive_review_and_confirm(self, archive, account, service):
+        page, failures, requests = self.open_workspace(app, True)
+        buf = BytesIO()
+        fits.writeto(buf, fixture(), fits.Header({"OBJECT": "M42", "SITELAT": 45}))
+        page.locator("#picker").set_input_files(
+            {
+                "name": "private.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#developDrive")).to_be_enabled(timeout=15000)
+        service.assert_not_called()
+        with page.expect_download() as event:
+            page.locator("#save").click()
+        expected = event.value.path().read_bytes()
+        page.locator("#developDrive").click()
+        expect(page.locator("#driveAccount")).to_have_text("test@example.org")
+        expect(page.locator("#driveAssets label")).to_have_count(2)
+        expect(page.locator("#driveAssets input:checked")).to_have_count(1)
+        self.assertNotIn("private.fit", page.locator("#driveDialog").inner_text())
+        self.assertNotIn("private.fit", page.locator("#driveFolder").input_value())
+        page.locator("#driveFolder").fill("../test")
+        expect(page.locator("#driveConfirm")).to_be_disabled()
+        page.locator("#driveFolder").fill("猎户座 2026")
+        for width in [1280, 360]:
+            page.set_viewport_size({"width": width, "height": 820})
+            self.assertTrue(
+                page.locator("#driveDialog").evaluate(
+                    "el => el.scrollWidth <= el.clientWidth"
+                )
+            )
+        archive.assert_not_called()
+        sent = []
+
+        def record(api, folder, name, mime, stream):
+            sent.append((folder, name, stream.read()))
+            return {"folderId": "my-folder", "skipped": False}
+
+        archive.side_effect = record
+        page.locator("#driveConfirm").click()
+        expect(page.locator("#driveStatus")).to_contain_text("新增 1")
+        expect(page.locator("#driveLink")).to_have_attribute(
+            "href", "https://drive.google.com/drive/folders/my-folder"
+        )
+        self.assertEqual(sent, [("猎户座 2026", "processed.png", expected)])
+        page.locator("#driveClose").click()
+        page.locator("#stars").fill("0.5")
+        expect(page.locator("#developDrive")).to_be_disabled()
+        self.assertFalse(failures)
+
     def test_stack_to_develop(self):
         page, failures, requests = self.open_workspace(app, True)
         page.locator("#stackTab").click()
@@ -177,8 +233,38 @@ class Studio(TestCase):
                 page.locator("#saveMaster").click()
             self.assertEqual(fits.getheader(event.value.path())["STACKCNT"], 6)
             master = fits.getdata(event.value.path())
+            with (
+                patch.object(auth, "TOKEN", Path(__file__)),
+                patch.object(auth, "service"),
+                patch.object(drive, "account", return_value="test@example.org"),
+                patch.object(drive, "archive") as archive,
+            ):
+                sent = []
+
+                def save(api, folder, name, mime, stream):
+                    sent.append((name, stream.read()))
+                    return {"folderId": "abc", "skipped": False}
+
+                archive.side_effect = save
+                page.locator("#stackDrive").click()
+                expect(page.locator("#driveAssets label")).to_have_count(3)
+                expect(page.locator("#driveAssets input").first).not_to_be_checked()
+                page.locator("#driveAssets input").first.check()
+                page.locator("#driveConfirm").click()
+                expect(page.locator("#driveStatus")).to_contain_text("新增 3")
+                self.assertEqual(
+                    [r[0] for r in sent], ["master.fits", "stack.toml", "report.json"]
+                )
+                self.assertEqual(sent[0][1], event.value.path().read_bytes())
+                page.locator("#driveClose").click()
             page.locator("#openMaster").click()
             expect(page.locator("#save")).to_be_enabled(timeout=20000)
+            with patch.object(auth, "TOKEN", Path(root) / "none"):
+                page.locator("#developDrive").click()
+                expect(page.locator("#driveSetup")).to_be_visible()
+                expect(page.locator("#driveAssets label")).to_have_count(4)
+                expect(page.locator("#driveConfirm")).to_be_disabled()
+                page.locator("#driveClose").click()
             expect(page.locator("#metadata")).to_contain_text("6 帧")
             expect(page.locator("#metadata")).to_contain_text("32 位浮点")
             page.locator("#stars").fill("0.5")
@@ -219,6 +305,7 @@ class Studio(TestCase):
         page, failures, requests = self.open_workspace(site, native)
         if not native:
             expect(page.locator("#stackTab")).to_be_hidden()
+            expect(page.locator("#developDrive")).to_be_hidden()
             expect(page.locator("#save")).to_be_enabled(timeout=45000)
         picker = page.locator("#picker")
 

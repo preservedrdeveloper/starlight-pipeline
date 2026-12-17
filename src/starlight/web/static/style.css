@@ -94,12 +94,19 @@ label,
 .brand {
   gap: 10px;
   color: #fffce8;
-  font: 700 24px/1.2 "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font:
+    700 24px/1.2 "Songti SC",
+    "Noto Serif CJK SC",
+    "SimSun",
+    serif;
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
 .brand span {
-  font: 500 0.84em/1.2 Georgia, "Times New Roman", serif;
+  font:
+    500 0.84em/1.2 Georgia,
+    "Times New Roman",
+    serif;
   letter-spacing: 0.02em;
 }
 .tagline {
@@ -801,4 +808,73 @@ code {
     max-width: 90%;
     font-size: 11px;
   }
+}
+
+#developDrive {
+  border: 1px solid #424958;
+  width: 100%;
+  margin: 10px auto;
+  padding: 9px;
+}
+#driveDialog {
+  width: 450px;
+  overflow-wrap: anywhere;
+}
+#driveClose {
+  float: right;
+  font-size: 21px;
+  width: 28px;
+}
+#driveAccount,
+#driveStatus {
+  margin: 8px 0;
+}
+#driveDialog label {
+  font-size: 13px;
+}
+#driveFolder {
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid #454957;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+}
+#driveAssets {
+  margin: 12px 0;
+}
+#driveAssets label {
+  cursor: pointer;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+}
+#driveAssets input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+}
+#driveAssets small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#driveConfirm {
+  width: 100%;
+  padding: 11px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  margin-top: 12px;
+}
+#driveConfirm:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--bg);
+}
+#driveLink {
+  color: #90dcda;
 }

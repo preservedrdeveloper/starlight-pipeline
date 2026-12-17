@@ -25,3 +25,10 @@ data/
 out/
 .env*
 .ruff_cache/
+
+# Local Google OAuth credentials
+google-client.json
+client_secret*.json
+drive-token.json
+credentials.json
+token.json

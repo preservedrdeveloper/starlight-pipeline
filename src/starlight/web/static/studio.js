@@ -55,7 +55,8 @@ function controls() {
   $("save").querySelector("span").textContent = native
     ? "导出 16 位 PNG"
     : "导出预览 PNG";
-  $("quick").hidden = !native;
+  $("quick").hidden = $("developDrive").hidden = !native;
+  $("developDrive").disabled = $("save").disabled;
   $("apply").hidden = !native || !dirty;
   $("apply").disabled = loading;
   $("cropRow").hidden = !native || $("preset").value !== "m42" || !info;
@@ -226,6 +227,7 @@ window.ondragleave = () => $("drop").classList.remove("over");
 window.ondrop = (e) => {
   e.preventDefault();
   window.ondragleave();
+  if ($("driveDialog").open) return;
   if (native && (!$("stackPanel").hidden || e.dataTransfer.files.length > 1)) {
     stackWorkspace.importFiles(e.dataTransfer.files);
   } else if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);
@@ -243,7 +245,7 @@ function download(blob, name) {
 }
 $("quick").onclick = () =>
   views[4].canvas.toBlob((b) => download(b, "starlight-preview.png"));
-$("config").onclick = () => {
+function settingsBlob() {
   let text =
     Object.entries(options())
       .map(([k, v]) => k + " = " + v)
@@ -251,7 +253,23 @@ $("config").onclick = () => {
   if ($("preset").value === "m42")
     text +=
       "balance = [1, 1.145, 1.25]\nexclude = [0.5462962962962963, 0.4635416666666667, 0.3226851851851852, 0.18411458333333333]\n[views]\ndetail = [495, 995, 1360, 1700]\nwide = [120, 200, 1926, 3424]\n";
-  download(new Blob([text], { type: "application/toml" }), "starlight.toml");
+  return new Blob([text], { type: "application/toml" });
+}
+$("config").onclick = () => download(settingsBlob(), "starlight.toml");
+$("developDrive").onclick = () => {
+  if (!native || !output || dirty || loading) return;
+  const assets = { "processed.png": output };
+  if (file.recipe)
+    Object.assign(
+      assets,
+      stackWorkspace.artifacts(file, {
+        preset: $("preset").value,
+        view: $("crop").value,
+        ...options(),
+      }),
+    );
+  else assets["settings.toml"] = settingsBlob();
+  openDrive(assets, info.object);
 };
 $("save").onclick = () =>
   native ? download(output, "starlight-16.png") : $("quick").onclick();

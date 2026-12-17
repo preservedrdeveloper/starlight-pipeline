@@ -11,6 +11,7 @@
     <script defer src="histogram.js"></script>
     <script defer src="viewer.js"></script>
     <script defer src="native.js"></script>
+    <script defer src="drive.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="stack-charts.js"></script>
     <script defer src="advisor.js"></script>
@@ -287,6 +288,7 @@
         </p>
         <div id="stackActions" hidden>
           <button id="openMaster">进入暗房 →</button>
+          <button id="stackDrive">归档到 Google Drive</button>
           <button id="saveMaster">下载 Master FITS</button>
           <button id="saveReport">导出质量报告 JSON</button
           ><button id="saveRecipe">导出堆叠配方 TOML</button>
@@ -413,14 +415,48 @@
             <button id="quick" hidden>保存预览 PNG</button
             ><button id="config" disabled>导出参数 .toml</button>
           </div>
+          <button id="developDrive" hidden>归档到 Google Drive</button>
           <button id="fullRecipe" hidden>导出堆叠与调色配方 TOML</button
           ><small id="note"></small>
         </div>
       </aside>
     </main>
+    <dialog id="driveDialog" aria-labelledby="driveTitle">
+      <button id="driveClose" aria-label="关闭归档">×</button>
+      <h2 id="driveTitle">归档到 Google Drive</h2>
+      <p id="driveAccount" role="status"></p>
+      <div id="driveSetup" hidden>
+        <p>
+          在 Google Cloud 启用 Drive API，下载桌面应用 OAuth 客户端配置，另存为
+        </p>
+        <code>~/.config/starleaf/google-client.json</code>
+        <p>
+          在项目目录运行
+          <code>make drive-auth</code>，授权后重新打开本窗口。只申请 drive.file
+          权限。
+        </p>
+      </div>
+      <label for="driveFolder">我的云端硬盘 / Starleaf /</label>
+      <input id="driveFolder" maxlength="80" autocomplete="off" required />
+      <div id="driveAssets"></div>
+      <small
+        >仅上传勾选的文件。原始单帧和导入的 FITS
+        留在本机。重试会跳过相同文件，不覆盖已有版本。</small
+      >
+      <p id="driveStatus" role="status"></p>
+      <a id="driveLink" hidden target="_blank" rel="noopener noreferrer"
+        >在 Drive 中查看归档 ↗</a
+      >
+      <button id="driveConfirm" disabled>确认上传</button>
+    </dialog>
     <dialog id="guide">
       <button id="close" aria-label="关闭">×</button>
       <div id="batchGuide" hidden>
+        <h2>收藏观测成果</h2>
+        <p>
+          在暗房完成渲染或单帧堆叠后，可选「归档到 Google
+          Drive」。首次使用请按提示授权，确认账号、目录和文件后才会上传。目录默认使用本机导出日期，可改成拍摄日期。
+        </p>
         <h2>从多张单帧开始</h2>
         <p>
           在「单帧堆叠」导入同一组亮场，点击「分析并配准」。看趋势图，勾选想保留的帧，再开始堆叠。修改筛选与权重可复用分析结果。清空或重新分析会移除旧缓存，闲置

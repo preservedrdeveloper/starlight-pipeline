@@ -417,6 +417,9 @@ function createStackWorkspace() {
         master = new File([blob], "starleaf-master.fits", {
           type: "application/fits",
         });
+        master.reportBlob = new Blob([JSON.stringify(result.report, null, 2)], {
+          type: "application/json",
+        });
         master.recipe = {
           version: 1,
           digest: result.report.digest,
@@ -432,7 +435,7 @@ function createStackWorkspace() {
       update();
     }
   }
-  function saveRecipe(input, render) {
+  function recipeBlob(input, render) {
     const { version, digest, indices, stack } = input.recipe;
     const lines = (obj) =>
       Object.entries(obj).map(([k, v]) => k + " = " + JSON.stringify(v));
@@ -443,11 +446,22 @@ function createStackWorkspace() {
       ...lines(stack),
     ];
     if (render) text.push("", "[render]", ...lines(render));
-    download(
-      new Blob([text.join("\n") + "\n"], { type: "application/toml" }),
-      "starleaf-recipe.toml",
-    );
+    return new Blob([text.join("\n") + "\n"], { type: "application/toml" });
   }
+  function saveRecipe(input, render) {
+    download(recipeBlob(input, render), "starleaf-recipe.toml");
+  }
+  function artifacts(input, render) {
+    return {
+      "master.fits": input,
+      [render ? "recipe.toml" : "stack.toml"]: recipeBlob(input, render),
+      "report.json": input.reportBlob,
+    };
+  }
+  $("stackDrive").onclick = () => {
+    if (!busy && master)
+      openDrive(artifacts(master), "Stack-" + master.recipe.digest.slice(0, 8));
+  };
   $("workspaces").hidden = $("batchGuide").hidden = false;
   $("fileHint").textContent = "RGB 16 位或浮点 32 位 · 最大 192 MiB";
   $("stackTab").onclick = () => {
@@ -469,10 +483,7 @@ function createStackWorkspace() {
   $("clearFrames").onclick = reset;
   $("saveMaster").onclick = () => download(master, master.name);
   $("saveReport").onclick = () =>
-    download(
-      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
-      "starleaf-report.json",
-    );
+    download(master.reportBlob, "starleaf-report.json");
   $("saveRecipe").onclick = () => saveRecipe(master);
   $("fullRecipe").onclick = () =>
     saveRecipe(file, {
@@ -489,6 +500,7 @@ function createStackWorkspace() {
   });
   return {
     importFiles,
+    artifacts,
     get busy() {
       return busy;
     },

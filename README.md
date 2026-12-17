@@ -16,6 +16,26 @@ make web
 
 打开 http://127.0.0.1:8765 ，拖入一张堆栈图。可通过 `make web PORT=9000` 更换端口。退出时按 Ctrl+C。服务仅监听本机，每次处理一张图，不把文件写入项目目录。本机暗房的单图上限为 192 MiB 和 1200 万像素。
 
+## 归档到 Google Drive
+
+本机网页支持把完成的作品存入自己的 Google Drive。此功能可选，平时启动、调色、堆叠和本地下载都不连接 Google。纯静态预览页不提供归档。本机单用户版由电脑上的 Python 进程持有授权，切勿把这个进程开放到局域网或公网。
+
+1. 在 [Google Cloud 控制台](https://console.cloud.google.com/) 选择或创建项目，启用 Google Drive API，配置 Google Auth Platform 的授权同意页面。外部应用处于测试状态时，将自己的 Google 账号添加为测试用户。可参考 [Google 官方 Python 指南](https://developers.google.com/workspace/drive/api/quickstart/python)。
+2. 创建类型为「桌面应用」的 OAuth 客户端，下载 JSON。在本机执行 `mkdir -p ~/.config/starleaf`，将 JSON 存成 `~/.config/starleaf/google-client.json`。不要把文件放进仓库或发送到聊天中。
+3. 在项目目录执行 `make drive-auth`，在这台电脑打开的浏览器里授权。使用回环地址、PKCE 和单个 `drive.file` 权限，只能访问应用创建或用户明确授予访问权的文件。本机令牌放在 `~/.config/starleaf/drive-token.json`，包含刷新令牌，按私密凭据保管。更换账号或授权过期时重新执行此命令。
+4. 执行 `make web`。渲染或堆叠完成后点「归档到 Google Drive」。打开窗口只核对账号，检查邮箱、文件名、文件大小和目录。目录默认按本机导出日期命名，可以改成观测日期和目标，如「2026-12-17 玫瑰星云」。确认上传后可点链接查看云端目录。
+5. 停用时删除本机的 `drive-token.json`，在 [Google 账号的第三方连接](https://myaccount.google.com/connections) 中撤销授权。已上传的文件保留在 Drive。
+
+| 入口 | 默认选中 | 可另外勾选 |
+| --- | --- | --- |
+| 暗房直接导入 FITS | processed.png（16 位成片） | settings.toml（调色参数） |
+| 单帧堆叠完成 | stack.toml、report.json | master.fits（拾星合成图） |
+| 从堆叠进入暗房 | processed.png | master.fits、recipe.toml（堆叠与调色配方）、report.json |
+
+原始亮场和外部导入的 FITS 不进上传列表。Master FITS 可包含目标名称、曝光和滤镜信息，配方和报告包含输入摘要、帧序号或质量统计。需要重放堆叠时，请另行保存原始单帧。
+
+归档只使用「我的云端硬盘 / Starleaf / 自选目录」中带本应用标记的目录。不会修改共享权限。遇到已共享、非本人所有或多个匹配项目会停止。逐个文件分块上传，使用 SHA-256 校验。同名同内容跳过，同名不同内容停止，请换目录另存。已完成的文件不会回滚。网络中断可重新确认，已完成的文件会被核对，未完成的单个文件在新请求中从头上传。请避免多个拾星进程同时写入同一目录。
+
 ## 第一次堆叠
 
 1. 在 Seestar 开始观测前打开「保存单帧」。保留同一目标、构图、曝光和滤镜的单帧，并另存设备合成的 FITS 作对照。
@@ -169,6 +189,7 @@ mean 是等权平均，weighted 按亮度残差噪声估计的逆方差加权。
 | 命令 | 用途 |
 | --- | --- |
 | make setup | 初始化开发环境 |
+| make drive-auth | 在本机浏览器授权 Google Drive，可选 |
 | make format | 自动修复并格式化 Python 代码 |
 | make lint | Ruff 检查和 JavaScript 语法检查 |
 | make test | Python 单元与集成测试，以及 Node.js 预览测试 |
@@ -178,7 +199,7 @@ mean 是等权平均，weighted 按亮度残差噪声估计的逆方差加权。
 | make check | 执行静态检查、测试和构建 |
 | make clean | 清理构建产物，保留虚拟环境和照片 |
 
-GitHub Actions 在 Python 3.11 和 3.13 上执行检查、构建和安装验证，在 3.11 上额外运行桌面和移动视口的浏览器测试。测试全部使用数值样本。运行浏览器测试需要 Chrome 或 Chromium，可指定已安装的文件路径。
+GitHub Actions 在 Python 3.11 和 3.13 上执行检查、构建和安装验证，在 3.11 上额外运行桌面和移动视口的浏览器测试。测试全部使用数值样本。Drive 测试使用 Google 官方客户端和模拟 HTTP 响应，无需账号、授权或真实上传。运行浏览器测试需要 Chrome 或 Chromium，可指定已安装的文件路径。
 
 ```sh
 make check
@@ -199,6 +220,7 @@ Linux 可使用 `CHROME_BIN="$(command -v google-chrome)" make test-ui`。若已
 | 数值计算的执行顺序、阶段计时 | core/stages.py |
 | 背景、降噪和星点合成 | core/background.py、core/filters.py、core/render.py |
 | 直方图、星点检测、诊断视图 | diagnostics/analysis.py、diagnostics/inspection.py |
+| Google Drive 归档与本机授权 | publishing/drive.py、publishing/auth.py、web/drive.py、web/static/drive.js |
 | 堆叠调参、统计报告与模型接口 | advisor/tuning.py、advisor/report.py、advisor/deepseek.py、web/advisor.py |
 | Flask 应用、同源校验、请求和响应 | web/__init__.py、web/routes.py |
 | 内嵌操作界面、图像查看和统计图 | web/static/ 下的 studio.js、viewer.js、histogram.js |
