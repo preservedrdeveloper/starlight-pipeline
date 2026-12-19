@@ -105,7 +105,7 @@ class Diagnostics(unittest.TestCase):
         result = response.get_json()
         self.assertNotIn(b"private_serial", response.data)
         self.assertNotIn(b"SITELAT", response.data)
-        self.assertEqual(result["info"]["preset"], "default")
+        self.assertEqual(result["info"]["preset"], "emission")
         self.assertEqual(result["info"]["frames"], 54)
         self.assertEqual(
             set(result["views"]), {"source", "sky", "corrected", "denoised", "final"}

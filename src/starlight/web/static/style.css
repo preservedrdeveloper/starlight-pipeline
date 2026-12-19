@@ -1357,3 +1357,28 @@ body.view-expanded {
     margin: 0;
   }
 }
+
+
+/* The selected policy stays visible above its editable parameters. */
+#presetRow:not([hidden]) {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line, #30333b);
+}
+#presetRow label {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+#presetRow select {
+  width: 100%;
+}
+#profileSummary,
+#profileHalo {
+  display: block;
+  line-height: 1.5;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+#profileHalo:empty {
+  display: none;
+}

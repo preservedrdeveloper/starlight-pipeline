@@ -481,6 +481,21 @@
             <svg><use href="#resetIcon" /></svg>重置
           </button>
         </div>
+        <div id="presetRow" hidden>
+          <label>天体处理 Profile
+            <select id="preset">
+              <option value="auto">自动识别</option>
+              <option value="default">通用 / 旧版</option>
+              <option value="reflection">反射星云 · 原色</option>
+              <option value="emission">发射星云</option>
+              <option value="galaxy">星系 · 原色</option>
+              <option value="cluster">星团 · 原色</option>
+              <option value="m42">M42 猎户座专用</option>
+            </select>
+          </label>
+          <small id="profileSummary" role="status"></small>
+          <small id="profileHalo"></small>
+        </div>
         <div id="sliders"></div>
         <details id="palettePanel" hidden>
           <summary>局部色彩映射 <small id="paletteState">关闭</small></summary>
@@ -514,12 +529,6 @@
             </details>
           </details>
         </details>
-        <label id="presetRow" hidden
-          >渲染预设<select id="preset">
-            <option value="default">通用</option>
-            <option value="m42">M42 猎户座</option>
-          </select></label
-        >
         <label id="cropRow" hidden
           >查看与导出范围<select id="crop">
             <option value="full">完整画幅</option>

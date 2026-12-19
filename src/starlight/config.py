@@ -33,6 +33,8 @@ def valid(x, lo, hi):
 
 @dataclass(frozen=True)
 class Settings:
+    background_degree: int = 4
+    tone_model: str = "legacy"
     exclude: tuple = (0.5, 0.5, 0.32, 0.28)
     stretch: float = 7.2
     contrast: float = 1.0
@@ -55,6 +57,19 @@ class Settings:
     palette_chroma: float = 0.6
 
     def __post_init__(self):
+        if type(self.background_degree) is not int or self.background_degree not in (
+            2,
+            4,
+        ):
+            raise ValueError("background_degree must be 2 or 4")
+        if self.tone_model not in ("legacy", "broadband"):
+            raise ValueError("Unknown tone_model")
+        if self.tone_model == "broadband" and (
+            self.palette_strength or self.palette_gain != 1
+        ):
+            raise ValueError(
+                "Simulated emission palette requires an emission or generic profile"
+            )
         if self.palette_model not in PALETTE_MODELS:
             raise ValueError("Unknown palette_model")
         if self.palette_target not in PALETTE_TARGETS:

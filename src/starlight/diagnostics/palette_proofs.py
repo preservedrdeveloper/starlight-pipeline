@@ -101,6 +101,17 @@ def signal_summary(diffuse, region):
 
 def palette_proofs(job):
     cfg = job.settings
+    if cfg.tone_model == "broadband":
+        stride = max(1, ceil(max(job.crop[2:]) / PROOF_EDGE))
+        base = (
+            (job.render()[:, ::stride, ::stride].astype(np.uint32) + 128) // 257
+        ).astype(np.uint8)
+        return {
+            "status": "unsupported_profile",
+            "region": None,
+            "stride": stride,
+            "candidates": [candidate("original", cfg, base)],
+        }
     corrected = background(StageResult("source", job.image), cfg)
     layers = denoise(corrected, cfg)
     region = locate_nebula(layers.artifacts["diffuse"])

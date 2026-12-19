@@ -66,7 +66,7 @@ class Modules(unittest.TestCase):
         with patch(
             "starlight.pipeline.read_frame", return_value=(sensor, {"OBJECT": "M31"})
         ):
-            self.assertEqual(prepare(BytesIO(), preset="auto").preset, "default")
+            self.assertEqual(prepare(BytesIO(), preset="auto").preset, "galaxy")
         with self.assertRaisesRegex(ValueError, "2160"):
             prepare(BytesIO(self.blob), preset="m42")
 

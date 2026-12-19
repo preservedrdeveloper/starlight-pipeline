@@ -1,5 +1,6 @@
 """Turn a pipeline run into small diagnostic views plus the original export bytes."""
 
+from dataclasses import asdict
 from io import BytesIO
 from math import ceil, isfinite
 
@@ -8,7 +9,9 @@ import numpy as np
 from ..astrometry.identify import identify
 from ..image_io import encode_png
 from ..pipeline import RenderJob, StageResult
+from ..profiles import available
 from .analysis import detect_stars, histogram
+from .halo import measure_halos
 from .tone import estimate_regions, measure_tone
 
 
@@ -54,6 +57,10 @@ def inspect_job(job: RenderJob):
         "info": describe(job.metadata, width, height, job.preset, job.crop),
     }
 
+    report["info"]["profile"] = asdict(job.profile) if job.profile else None
+    report["info"]["profiles"] = available(width, height)
+    report["info"]["settings"] = asdict(job.settings)
+    report["info"]["color_calibration"] = "native_rgb_unverified"
     source = job.region(job.image)[:, ::stride, ::stride]
     black = np.median(source, axis=(1, 2), keepdims=True)
 
@@ -77,6 +84,10 @@ def inspect_job(job: RenderJob):
                 report["sky"] = identify(
                     job.metadata, job.crop, report["stars"]["points"]
                 )
+                if job.settings.tone_model == "broadband":
+                    report["info"]["halo"] = measure_halos(
+                        data, report["stars"]["points"]
+                    )
                 # Subtraction at sampled coordinates recovers the fitted model.
                 model = source - sampled
                 lo, hi = np.percentile(model, [1, 99])

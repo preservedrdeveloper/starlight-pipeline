@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+import tomllib
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
@@ -817,6 +818,53 @@ class Studio(TestCase):
         )
         self.assertEqual(sum("/inspect?" in u for _, u in requests), 2)
         self.assertFalse(failures)
+
+    def test_auto_profile_manual_override_and_return_to_auto(self):
+        page, errors, requests = self.open_workspace(app, True)
+        from test_profiles import fixture as reflection_fixture
+
+        raw = reflection_fixture()
+        buf = BytesIO()
+        fits.writeto(buf, raw, fits.Header({"OBJECT": "M 45"}))
+        page.locator("#picker").set_input_files(
+            {
+                "name": "m45.fit",
+                "mimeType": "application/octet-stream",
+                "buffer": buf.getvalue(),
+            }
+        )
+        expect(page.locator("#save")).to_be_enabled(timeout=25000)
+        expect(page.locator("#preset")).to_have_value("auto")
+        expect(page.locator("#profileSummary")).to_contain_text("反射星云")
+        expect(page.locator("#profileSummary")).to_contain_text("未核验")
+        expect(page.locator("#stretch")).to_have_value("4.5")
+        expect(page.locator("#palettePanel")).to_be_hidden()
+        expect(page.locator("#profileHalo")).to_contain_text("星晕诊断")
+        page.locator("#preset").select_option("galaxy")
+        expect(page.locator("#stretch")).to_have_value("6")
+        expect(page.locator("#save")).to_be_disabled()
+        expect(page.locator("#config")).to_be_disabled()
+        page.locator("#apply").click()
+        expect(page.locator("#save")).to_be_enabled(timeout=25000)
+        expect(page.locator("#profileSummary")).to_contain_text("手动选择")
+        page.locator("#preset").select_option("auto")
+        expect(page.locator("#stretch")).to_have_value("4.5")
+        page.locator("#apply").click()
+        expect(page.locator("#save")).to_be_enabled(timeout=25000)
+        expect(page.locator("#profileSummary")).to_contain_text("反射星云")
+        with page.expect_download() as event:
+            page.locator("#config").click()
+        cfg = Settings(**tomllib.loads(event.value.path().read_text()))
+        self.assertEqual((cfg.background_degree, cfg.tone_model), (2, "broadband"))
+        with page.expect_download() as event:
+            page.locator("#save").click()
+        w, h, rows, meta = png.Reader(bytes=event.value.path().read_bytes()).read()
+        self.assertEqual(meta["bitdepth"], 16)
+        np.testing.assert_array_equal(
+            np.array(list(rows)).reshape(h, w, 3), process(raw, cfg).transpose(1, 2, 0)
+        )
+        self.assertEqual(sum("/inspect?" in u for _, u in requests), 3)
+        self.assertFalse(errors)
 
     def test_python_render_and_export(self):
         self.exercise(app, True)

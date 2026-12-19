@@ -84,6 +84,7 @@ const paletteUI = (() => {
     $("palette_model").value = params.palette_model;
   }
   const messages = {
+    unsupported_profile: "当前宽带原色 profile 不使用发射星云模拟配色。",
     no_region: "未找到可靠的主要红色星云区域。可返回手动选择中心。",
     outside_view: "主要红色区域不在当前画幅内，请选择完整画幅后再试。",
     no_effect: "选区内可映射的红色信号较少，无法生成有明显区别的方案。",

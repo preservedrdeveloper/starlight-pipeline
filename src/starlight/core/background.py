@@ -43,7 +43,7 @@ def fit(design, sky):
     return coeff
 
 
-def subtract_sky(image, exclude):
+def subtract_sky(image, exclude, degree=4):
     """Return sky-subtracted float32 RGB planes. Ellipse coordinates are fractional."""
     _, h, w = image.shape
     cx, cy, rx, ry = exclude
@@ -58,6 +58,8 @@ def subtract_sky(image, exclude):
     if x.size < 40:
         raise ValueError("Not enough sky samples outside the exclusion ellipse")
     design = basis(2 * x / w - 1, 2 * y / h - 1)
+    if degree == 2:
+        design = design[:, :6]
     count = (2 * radius) ** 2
     lo, hi = round(count * 520 / 2116), round(count * 1550 / 2116)
     result = np.empty_like(image, dtype=np.float32)
@@ -71,6 +73,8 @@ def subtract_sky(image, exclude):
             ]
         )
         coeff = fit(design, samples)
+        if degree == 2:
+            coeff = np.pad(coeff, (0, 9))
         # Evaluate in strips to avoid a full 15-channel float64 tensor.
         X = np.arange(w) * 2 / w - 1
         for start in range(0, h, 128):

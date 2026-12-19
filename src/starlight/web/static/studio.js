@@ -7,6 +7,8 @@ let file,
   loading = false,
   dirty = false,
   output = null;
+const profileNames = {default: "通用", emission: "发射星云", reflection: "反射星云", galaxy: "星系", cluster: "星团", m42: "M42 专用"};
+let autoProfile = "default";
 const settings = [
   ["noise_scale", "降噪强度", 0.1, 3, 0.05],
   ["stretch", "拉伸尺度", 1, 20, 0.1],
@@ -102,7 +104,10 @@ function controls() {
     $(key).disabled = $("save").disabled;
   $("apply").hidden = !native || !dirty;
   $("apply").disabled = loading;
-  $("cropRow").hidden = !native || $("preset").value !== "m42" || !info;
+  const selected = $("preset").value === "auto" ? autoProfile : $("preset").value;
+  $("cropRow").hidden = !native || selected !== "m42" || !info;
+  $("palettePanel").hidden = !native || ["reflection", "galaxy", "cluster"].includes(selected);
+  $("config").disabled = disabled || dirty;
   $("note").textContent = info
     ? (native ? "本机 RGB16" : "浏览器 RGB8") +
       " · " +
@@ -117,6 +122,31 @@ function reset() {
   $("palette_model").value = "display";
   paletteUI.stop();
   display();
+}
+function profileDefaults() {
+  reset();
+  if (!native || !info?.profiles) return;
+  const selection = $("preset").value === "auto" ? autoProfile : $("preset").value;
+  const cfg = info.profiles[selection];
+  if (!cfg) return;
+  for (const [key] of settings) $(key).value = cfg[key];
+  $("palette_target").value = cfg.palette_target;
+  $("palette_model").value = "display";
+  display();
+}
+function profileSummary() {
+  if (!native || !info?.profile) return;
+  const p = info.profile;
+  const sources = {verified_catalog: "星图核验", header_label: "设备目标名（未核验）", fallback: "未确认目标，使用通用", manual: "手动选择"};
+  const name = profileNames[p.effective] || p.effective;
+  const model = info.settings.tone_model === "broadband" ? "原色双曲拉伸" : "多尺度拉伸";
+  $("profileSummary").textContent = name + " · " + (sources[p.source] || p.source) +
+    (p.target ? " · " + p.target : "") + " · " + model + " / " +
+    (info.settings.background_degree === 2 ? "二阶" : "四阶") + "背景";
+  const halo = info.halo;
+  $("profileHalo").textContent = halo
+    ? "星晕诊断：" + (halo.sample_count ? halo.sample_count + " 颗星 · 中位翼/峰 " + (100 * halo.median_wing_peak_ratio).toFixed(2) + "%" : "有效样本不足") + " · 保留真实尘埃；未做光度校准"
+    : "";
 }
 function metadata(data) {
   const previous = info;
@@ -136,8 +166,18 @@ function metadata(data) {
   if (info.exposure) rows.push("单帧 " + info.exposure + " 秒");
   if (info.seconds) rows.push("总计 " + info.seconds + " 秒");
   $("metadata").textContent = rows.join(" · ");
-  $("presetRow").hidden = info.w !== 2160 || info.h !== 3840;
-  $("preset").value = info.preset;
+  $("presetRow").hidden = !native && (info.w !== 2160 || info.h !== 3840);
+  for (const option of $("preset").options)
+    option.disabled = native ? option.value === "m42" && !info.profiles?.m42 : !["default", "m42"].includes(option.value);
+  $("preset").value = native ? info.profile?.requested || info.preset : info.preset;
+  if (native && info.profile) {
+    if (info.profile.requested === "auto") autoProfile = info.profile.effective;
+    for (const [key] of settings) $(key).value = info.settings[key];
+    $("palette_model").value = info.settings.palette_model;
+    $("palette_target").value = info.settings.palette_target;
+    display();
+    profileSummary();
+  }
   if (
     !previous ||
     previous.width !== info.width ||
@@ -167,7 +207,7 @@ async function nativeRun() {
   $("busy").textContent = "本机渲染中…";
   try {
     const result = await inspectLocal(file, {
-      ...options(),
+      ...(info ? options() : {palette_model: "display"}),
       preset: info ? $("preset").value : "auto",
       view: $("crop").value,
     });
@@ -206,11 +246,16 @@ $("apply").onclick = nativeRun;
 $("palette_target").onchange = adjust;
 $("palette_model").onchange = adjust;
 $("reset").onclick = () => {
-  reset();
+  profileDefaults();
   adjust();
 };
 $("preset").onchange = () => {
   $("crop").value = "full";
+  profileDefaults();
+  if (native) {
+    $("profileSummary").textContent = "已切换 · 应用后更新算法与诊断";
+    $("profileHalo").textContent = "";
+  }
   adjust();
 };
 $("crop").onchange = adjust;
@@ -230,7 +275,9 @@ function load(input) {
   $("drop").querySelector("span").textContent = "打开 FITS";
   $("badge").hidden = true;
   $("crop").value = "full";
-  $("preset").value = "default";
+  $("preset").value = native ? "auto" : "default";
+  autoProfile = "default";
+  $("profileSummary").textContent = $("profileHalo").textContent = "";
   $("empty").hidden = false;
   $("empty").textContent = input ? "正在解析 FITS…" : "正在打开示例…";
   $("busy").textContent = "";
@@ -304,13 +351,15 @@ function download(blob, name) {
 $("quick").onclick = () =>
   views[4].canvas.toBlob((b) => download(b, "starlight-preview.png"));
 function settingsBlob() {
-  let text =
-    Object.entries(options())
-      .map(([k, v]) => k + " = " + JSON.stringify(v))
-      .join("\n") + "\n";
-  if ($("preset").value === "m42")
-    text +=
-      "balance = [1, 1.145, 1.25]\nexclude = [0.5462962962962963, 0.4635416666666667, 0.3226851851851852, 0.18411458333333333]\n[views]\ndetail = [495, 995, 1360, 1700]\nwide = [120, 200, 1926, 3424]\n";
+  const cfg = native && info?.settings ? info.settings : options();
+  const { views: crops, ...values } = cfg;
+  let text = Object.entries(values)
+    .map(([k, v]) => k + " = " + JSON.stringify(v))
+    .join("\n") + "\n";
+  if (crops && Object.keys(crops).length)
+    text += "[views]\n" + Object.entries(crops).map(([k, v]) => k + " = " + JSON.stringify(v)).join("\n") + "\n";
+  else if (!native && $("preset").value === "m42")
+    text += "balance = [1, 1.145, 1.25]\nexclude = [0.5462962962962963, 0.4635416666666667, 0.3226851851851852, 0.18411458333333333]\n[views]\ndetail = [495, 995, 1360, 1700]\nwide = [120, 200, 1926, 3424]\n";
   return new Blob([text], { type: "application/toml" });
 }
 $("config").onclick = () => download(settingsBlob(), "starlight.toml");
@@ -321,7 +370,7 @@ $("developDrive").onclick = () => {
     Object.assign(
       assets,
       stackWorkspace.artifacts(file, {
-        preset: $("preset").value,
+        preset: info.preset,
         view: $("crop").value,
         ...options(),
       }),

@@ -10,8 +10,10 @@ import numpy as np
 from .config import Settings, load_settings
 from .core import STAGES, Stage, StageResult, process
 from .image_io import read_frame
+from .profiles import BUILTIN_PRESETS, M42_SIZE, Selection, choose, settings_for
 
 __all__ = [
+    "BUILTIN_PRESETS",
     "STAGES",
     "Stage",
     "StageResult",
@@ -21,8 +23,6 @@ __all__ = [
     "prepare_rgb",
 ]
 
-BUILTIN_PRESETS = frozenset({"default", "auto", "m42"})
-M42_SIZE = (2160, 3840)
 Crop = tuple[int, int, int, int]
 
 
@@ -35,6 +35,7 @@ class RenderJob:
     preset: str
     settings: Settings
     crop: Crop
+    profile: Selection | None = None
 
     def region(self, rgb: np.ndarray) -> np.ndarray:
         x, y, width, height = self.crop
@@ -75,26 +76,24 @@ def prepare_rgb(
         or not np.isfinite(image).all()
     ):
         raise ValueError("Expected finite channel-first float32 RGB")
+    _, height, width = image.shape
     if isinstance(preset, Path):
         settings = load_settings(preset)
-        name = "custom"
+        selection = Selection("custom", "custom", "manual")
     elif preset in BUILTIN_PRESETS:
-        name = preset
-        settings = Settings()
-    else:
-        raise ValueError("Unknown preset")
-
-    _, height, width = image.shape
-    if name == "auto":
-        target = str(metadata.get("OBJECT", "")).replace(" ", "").lower()
-        name = "m42" if target == "m42" and (width, height) == M42_SIZE else "default"
-    if name == "m42":
-        if (width, height) != M42_SIZE:
+        selection = (
+            choose(metadata, image)
+            if preset == "auto"
+            else Selection(preset, preset, "manual")
+        )
+        if selection.effective == "m42" and (width, height) != M42_SIZE:
             raise ValueError(
                 "m42 expects 2160 x 3840. Use a custom TOML or omit --preset."
             )
-        settings = load_settings("m42")
+        settings = settings_for(selection.effective)
+    else:
+        raise ValueError("Unknown preset")
     if overrides:
         settings = replace(settings, **overrides)
     crop = settings.crop(view, width, height)
-    return RenderJob(image, metadata, name, settings, crop)
+    return RenderJob(image, metadata, selection.effective, settings, crop, selection)

@@ -21,7 +21,9 @@ def main():
     p.add_argument("input", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument(
-        "--preset", default="default", help="default, auto, m42, or a TOML path"
+        "--preset",
+        default="default",
+        help="auto, default, m42, reflection, emission, galaxy, cluster, or a TOML path",
     )
     p.add_argument(
         "--view", default="full", help="full, or a named crop from the preset"

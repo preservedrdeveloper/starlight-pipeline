@@ -486,7 +486,7 @@ function createStackWorkspace() {
   $("saveRecipe").onclick = () => saveRecipe(master);
   $("fullRecipe").onclick = () =>
     saveRecipe(file, {
-      preset: $("preset").value,
+      preset: info.preset,
       view: $("crop").value,
       ...options(),
     });

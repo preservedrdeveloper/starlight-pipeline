@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .broadband import render_broadband
 from .filters import blur, box, ease, luminance, mix, robust_weights, smoother
 from .palette import TARGET_CHROMA, diffuse_support, display_palette, palette_weight
 
@@ -187,4 +188,6 @@ def compose(layers, cfg, crop=None, stride=1):
 
 
 def render(rgb, diffuse, detail, cfg):
+    if cfg.tone_model == "broadband":
+        return render_broadband(rgb, diffuse, detail, cfg)
     return compose(prepare_layers(rgb, diffuse, detail, cfg), cfg)

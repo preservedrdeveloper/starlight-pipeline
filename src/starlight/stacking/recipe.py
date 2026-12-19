@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass
 
 from ..config import RENDER_KNOBS, Settings
+from ..profiles import BUILTIN_PRESETS
 from .models import StackOptions
 
 
@@ -46,7 +47,7 @@ class Recipe:
         preset = render.pop("preset", "auto")
         view = render.pop("view", "full")
         if (
-            preset not in ("auto", "default", "m42")
+            preset not in BUILTIN_PRESETS
             or view not in ("full", "detail", "wide")
             or set(render) - RENDER_KNOBS
         ):

@@ -23,7 +23,7 @@ class StageResult:
 
 
 def background(source: StageResult, cfg: Settings) -> StageResult:
-    corrected = subtract_sky(source.image, cfg.exclude)
+    corrected = subtract_sky(source.image, cfg.exclude, cfg.background_degree)
     return StageResult("corrected", corrected)
 
 
